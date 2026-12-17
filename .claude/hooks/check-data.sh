@@ -15,9 +15,19 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
   const t=j.tool_input||{};
   if(j.tool_name==="Bash"){
     // Only a git commit counts — do not depend on the settings "if" filter being honoured.
-    console.log(/(^|[;&|(\s])git\s+(-[^\s]+\s+)*commit\b/.test(t.command||"")?"commit":"other");return}
+    const c=t.command||"";
+    if(!/(^|[;&|(\s])git\s+(-[^\s]+\s+)*commit\b/.test(c)){console.log("other");return}
+    // The commit message is part of the command (-m / heredoc): it must not carry a personal path either.
+    // The folder of this checkout (e.g. a cd before the commit) is not personal data; remove it first.
+    const own=process.env.PROJ_DIR||"";
+    const msg=own?c.split(own).join(""):c;
+    console.log(new RegExp(process.env.PRIV_RE).test(msg)?"commit-msg-private":"commit");return}
   console.log("file:"+(t.file_path||(j.tool_response&&j.tool_response.filePath)||""))})'
 }
+# Personal absolute paths (Windows/macOS/Linux user folders). Deliberately strict: a generic example
+# path in docs is blocked too — write those relative or as $CLAUDE_PROJECT_DIR instead.
+export PRIV_RE='[A-Za-z]:[\\/]+Users[\\/]|/Users/[^/\s]+/|/home/[^/\s]+/'
+export PROJ_DIR="$dir"
 what=$(read_input) || { echo "check-data hook: node failed — calendar data was NOT checked" >&2; exit 2; }
 
 run_validator() {
@@ -36,7 +46,7 @@ privacy_scan() {
   local hits
   hits=$(cd "$dir" && git diff --cached -U0 --no-color -- . ':(exclude).claude/hooks/check-data.sh' \
     | grep -E '^\+' | grep -v '^+++' \
-    | grep -nE '[A-Za-z]:[\\/]+Users[\\/]|/Users/[^/[:space:]]+/|/home/[^/[:space:]]+/' )
+    | grep -nE '[A-Za-z]:[\\/]+Users[\\/]|/Users/[^/[:space:]]+/|/home/[^/[:space:]]+/' )   # same as PRIV_RE
   if [ -n "$hits" ]; then
     printf 'Privacy: the staged change adds a personal absolute path — use a relative path or $CLAUDE_PROJECT_DIR:\n%s\n' "$hits" >&2
     return 1
@@ -44,6 +54,10 @@ privacy_scan() {
 }
 
 case "$what" in
+  commit-msg-private)
+    run_validator
+    echo 'Privacy: the commit command/message contains a personal absolute path — remove it.' >&2
+    exit 2 ;;
   commit)
     ok=0
     run_validator || ok=1

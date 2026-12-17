@@ -349,6 +349,7 @@ function initData(events){
   const open = RETREATS.filter(r => !r.cancelled);
   allVenues = Array.from(new Set(open.map(r => r.venue))).sort();
   allCourses = Array.from(new Set(open.map(r => r.category))).sort();   // categories, not codes
+  courseOptions = new Set(allCourses);
   allDurations = Array.from(new Set(open.map(r => r.duration))).sort(durationSort);
   allMonths = Array.from(new Set(open.map(r => r.startMonth))).sort();
   allVenues.forEach((v,i) => venueColor[v] = palette[i % palette.length]);
@@ -422,8 +423,11 @@ document.addEventListener('click', (e) => {
 });
 
 // Courses matching the filters (cancelled ones included — callers decide how to show them).
+let courseOptions = new Set();   // categories offered in the หลักสูตร filter
 function matchesFilters(r){
-  return state.venues.has(r.venue) && state.courses.has(r.category) &&
+  // A legacy "ยกเลิก (Cancelled)" text is not a filter option, so it cannot be filtered on — let it through.
+  const courseOk = state.courses.has(r.category) || (r.cancelled && !courseOptions.has(r.category));
+  return state.venues.has(r.venue) && courseOk &&
     state.durations.has(r.duration) && state.months.has(r.startMonth);
 }
 let shown = [];   // RETREATS matching the filters — computed once per render()
@@ -499,8 +503,8 @@ function renderMonth(year, monthIdx){
       (holiday ? ' · ' + holiday.th : bridge ? ' · Bridge Day' : '') +
       (dayRetreats.length ? ' · ' + dayRetreats.length + ' คอร์ส' : '');
     const focusable = holiday || bridge || dayAll.length;
-    html += '<div class="' + classes.join(' ') + '" data-date="' + k + '" role="button" aria-label="' + esc(label) + '"' +
-      (focusable ? ' tabindex="0"' : '') + '>' + d + dotsHtml + '</div>';
+    html += '<div class="' + classes.join(' ') + '" data-date="' + k + '" aria-label="' + esc(label) + '"' +
+      (focusable ? ' role="button" tabindex="0"' : '') + '>' + d + dotsHtml + '</div>';
   }
 
   html += '</div></div>';

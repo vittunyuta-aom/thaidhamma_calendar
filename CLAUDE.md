@@ -109,7 +109,8 @@ day-count checksum, registration-link shape, `cancelled_on`, duplicates, one-off
 holiday coverage, weekend holidays lacking a ชดเชย day, and bridges. Exit code 1 on errors. Tests:
 `node --test tools/test/*.test.js`. The hook script `.claude/hooks/check-data.sh` (wired in
 `.claude/settings.json`) runs the validator after every Edit/Write of a data file or `index.html`,
-and before every `git commit` also runs a **privacy scan** of the staged lines: a personal
+and before every `git commit` also runs a **privacy scan** of the staged lines and of the commit
+command/message (this checkout's own folder excepted): a personal
 home-folder path blocks the commit (as does a failing check).
 
 **Syncing from the sources.** The websites are the source of truth for courses — the yearly PDF is

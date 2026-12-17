@@ -135,7 +135,11 @@ function main() {
       if (i === undefined) {
         // A PDF-imported entry (no url) for the same course? match by start + venue + category.
         i = events.findIndex(e => !e.url && e.start === s.start && e.location === s.location && R.courseCategory(e.course) === R.courseCategory(s.course));
-        if (i >= 0) { filled.push({ i, s }); continue; }
+        if (i >= 0) {
+          filled.push({ i, s });
+          if (siteCancelled && !events[i].cancelled_on) cancelled.push({ i, why: 'site says ยกเลิก' });
+          continue;
+        }
         if (!siteCancelled) added.push(s);         // a new course that is already cancelled is not worth adding
         continue;
       }
@@ -177,7 +181,8 @@ function main() {
   changed.forEach(({ i, s, diff }) => diff.forEach(f => { events[i][f] = s[f]; }));
   [...cancelled, ...gone].forEach(({ i }) => { if (!events[i].cancelled_on) events[i].cancelled_on = today; });
   reopened.forEach(({ i }) => { delete events[i].cancelled_on; });
-  filled.forEach(({ i, s }) => { events[i].url = s.url; events[i].course = s.course; });
+  // Take the site's wording (it carries the code) — unless the site row says ยกเลิก: keep our name then.
+  filled.forEach(({ i, s }) => { events[i].url = s.url; if (!R.CANCELLED_RE.test(s.course)) events[i].course = s.course; });
   // Insert each new course before the first later-starting one; existing order is untouched.
   for (const s of added) {
     const at = events.findIndex(e => e.start > s.start);
