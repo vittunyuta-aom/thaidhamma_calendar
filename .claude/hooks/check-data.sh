@@ -33,7 +33,7 @@ privacy_scan() { (cd "$dir" && node .githooks/privacy-scan.js --worktree); }
 case "$what" in
   commit-msg-private)
     run_validator
-    echo 'Privacy: the commit command/message contains a personal absolute path — remove it.' >&2
+    echo 'Privacy: the commit command/message contains a personal path or email address — remove it.' >&2
     exit 2 ;;
   commit)
     ok=0

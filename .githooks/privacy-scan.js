@@ -17,6 +17,7 @@ const { execFileSync } = require('child_process');
 const PRIV_RE = /[A-Za-z]:[\\/]+Users[\\/]|\/Users\/[^/\s]+\/|\/home\/[^/\s]+\//;
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
 // Addresses that are never personal: documentation/test domains and no-reply attribution trailers.
+// A public contact address (e.g. a centre's) that must appear in the repo: add its domain here.
 const EMAIL_OK = e => /@(example\.(com|org|net)|[A-Za-z0-9.-]*\.invalid|users\.noreply\.github\.com)$/i.test(e) ||
   /^noreply@anthropic\.com$/i.test(e);
 const hasPersonal = text => PRIV_RE.test(text) || (text.match(EMAIL_RE) || []).some(e => !EMAIL_OK(e));
