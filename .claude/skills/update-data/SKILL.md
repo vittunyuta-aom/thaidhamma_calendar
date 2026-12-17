@@ -1,85 +1,93 @@
 ---
 name: update-data
-description: Refresh the calendar's data from the official sources — check thaidhamma.net and Dhammatapoda for new/changed/cancelled courses, the Bank of Thailand and Cabinet announcements for bank and public holidays, work out bridge days, validate, and bump DATA_UPDATED. Use when asked to "update/refresh/sync the data", "อัปเดตข้อมูล", "เช็คว่ามีคอร์สใหม่ไหม", "BOT ประกาศวันหยุดหรือยัง", or at the start of a new year.
+description: Refresh the calendar's data from the official sources — sync courses from thaidhamma.net and Dhammatapoda, bank holidays from the Bank of Thailand page, check public holidays and bridge days, validate, and bump DATA_UPDATED. Use when asked to "update/refresh/sync the data", "อัปเดตข้อมูล", "เช็คว่ามีคอร์สใหม่ไหม", "BOT ประกาศวันหยุดหรือยัง", or at the start of a new year.
 ---
 
 # Update the thaidhamma calendar data
 
 Goal: bring `dhamma_events.json`, `holidays_bot.json`, `holidays_general.json` and `BRIDGES`
-(in `index.html`) in line with the official sources, then validate and report.
-Read `CLAUDE.md` first — it has the data formats, the year-boundary trap and the day-count checksum.
+(in `index.html`) in line with the official sources, have the change checked, and hand it to the
+owner for review. Read `CLAUDE.md` first — data formats, the year-boundary trap, the day-count checksum.
+
+**Owner's rules**
+- Courses: the **websites** are the source of truth. The yearly PDF is optional — never wait for it
+  or ask for it; use it only if the owner offers one for a year the websites don't list yet.
+- Bank holidays: **the BOT page as of the day you look always wins** — add, rename and remove so our
+  file matches it, special one-off holidays included.
+- Never merge to `main` yourself: push to the working branch, show the owner the change, merge only
+  when they say so.
 
 ## 0. Baseline
 
 ```bash
 git pull --ff-only
-node tools/check-data.js        # the validator; note every WARN/ERROR before changing anything
+node tools/check-data.js        # note every WARN/ERROR before changing anything
 ```
 
-Record: event date range, holiday years present, last bridge date, `DATA_UPDATED`.
-
-## 1. Where to check — sources
-
-| Data | Source (official first) | What to look for |
-|---|---|---|
-| Courses (Dhamma.org Thailand) | thaidhamma.net schedule: `https://www.thaidhamma.net/index.php?option=com_thaidhamma&Itemid=39&filter_locationid=0&lang=th` (one `filter_locationid` per venue) | new courses, changed dates, `ยกเลิก (Cancelled)`, new venues. Each row's detail page is `...task=coursedetail&id=<ID>&Itemid=39` → that is the `url` |
-| Courses (yearly PDF) | "กำหนดการอบรมวิปัสสนากรรมฐาน ณ ศูนย์วิปัสสนาฯ ต่าง ๆ ปี พ.ศ. 25NN" on thaidhamma.net, usually published late in the previous year | a whole new year → import with `node tools/import-schedule.js <pdf>` (dry run) then `--merge` (see `tools/README.md`). Website wins over the PDF |
-| Courses (Dhammatapoda, Khao Yai) | `https://course.dhammatapoda.org/course` | codes `DTD…`; url `https://course.dhammatapoda.org/course/detail/<CODE>` |
-| Bank holidays | Bank of Thailand: `https://www.bot.or.th/th/financial-institutions-holiday.html` (ประกาศ ธปท. เรื่อง วันหยุดตามประเพณีของสถาบันการเงิน ประจำปี) — usually announced in the 4th quarter of the previous year | the full year list. Bank-only days → `holidays_bot.json` only |
-| Public holidays | Cabinet resolution on annual public holidays (มติ ครม. / สำนักเลขาธิการคณะรัฐมนตรี, `soc.go.th`), Royal Gazette `ratchakitcha.soc.go.th`. Cross-check: myhora / kapook calendar pages for the year | Buddhist-day dates (มาฆ/วิสาข/อาสาฬห/เข้าพรรษา, lunar → change every year), ชดเชย days, วันพืชมงคล (announced separately, government-only, not a bank holiday) |
-| Special one-off holidays | Cabinet news during the year (วันหยุดพิเศษ / วันหยุดราชการเพิ่มเติม) and any matching BOT announcement | add to the file(s) that the announcement covers; these often turn an existing bridge day into a real holiday → remove that bridge |
-
-If a fetch is refused by the network (cloud sessions only allow listed hosts), ask the user to
-allow the host (`www.thaidhamma.net`, `www.bot.or.th`, `course.dhammatapoda.org`, `www.soc.go.th`)
-or to paste the list / attach the PDF. Never fill in holidays from memory or by computing lunar
-dates — if the official list is not out yet, say so and leave the existing (provisional) entries.
-
-## 2. Courses
-
-1. For each venue, compare the website list with `dhamma_events.json` by `url` (course id) —
-   not by name, names drift.
-   - **New** on the site → add an entry (`start`, `end`, `location`, `course`, `url`, `type`, `gender`, `age`).
-   - **Dates changed** → fix `start`/`end`.
-   - **Cancelled** → keep the entry but set `course` to the site's wording (`ยกเลิก (Cancelled)`), or remove it if the site removed it.
-   - PDF-imported entries with `url: ""` → fill in the url once the site lists the course.
-2. Reuse an existing category string verbatim (`node tools/check-data.js` warns on one-off
-   categories). The "X วัน" number in `course` drives the duration filter.
-3. `location` must match an existing venue string exactly, otherwise it becomes a new venue.
-4. December→January courses: the end **year** must roll over.
-
-## 3. Holidays
-
-1. Check whether the official list for the next year is out (BOT for bank, Cabinet for public).
-   Report clearly: *announced / not yet announced / announced but differs from our data*.
-2. Compare date by date with the JSON. Each entry: `"YYYY-MM-DD": { "th": "…", "en": "…" }`.
-   A date that is both a bank and a public holiday goes in **both** files.
-3. Weekend holidays normally get a ชดเชย weekday — the validator flags ones without; confirm each
-   against the announcement rather than inventing one.
-4. Add the next year once courses run into it (the validator warns "no holidays for YYYY").
-
-## 4. Bridge days (`BRIDGES` in `index.html`)
-
-A bridge day is a single working weekday that, if taken as leave, joins a holiday to a weekend
-(or two holiday blocks) into a long break. Derive from the **merged** holiday list:
-- weekday, not a holiday itself, with a holiday/weekend on both sides of a 1-day gap
-  (e.g. holiday Thu → Fri is a bridge; holiday Tue → Mon is a bridge).
-- Format: `'YYYY-MM-DD': 'ลา 1 วัน หยุดยาว <ช่วงวันที่> (<ชื่อวันหยุด>)'`, kept in date order.
-- Show the user the proposed list before writing it; remove any bridge that a new special
-  holiday has turned into a real holiday (the validator errors on that).
-
-## 5. Validate, stamp, report
+## 1. Courses — `tools/sync-courses.js`
 
 ```bash
-node tools/check-data.js     # must end with 0 error(s); explain any remaining WARN
+node tools/sync-courses.js            # dry run: NEW / CHANGED / URL FILLED / GONE
+node tools/sync-courses.js --apply    # writes NEW, CHANGED and URL FILLED
 ```
 
-- Set `DATA_UPDATED` in `index.html` to today (only if data actually changed).
-- Preview with the `preview` skill (needs an HTTP server) and spot-check a changed month.
-- Report to the user in Thai: what was checked, which sources were reachable, what changed
-  (added / changed / cancelled courses, holidays, bridges), what is still provisional or not yet announced.
+It reads two pages, each listing every upcoming course:
+- thaidhamma.net — `https://www.thaidhamma.net/index.php?option=com_thaidhamma&Itemid=39&filter_locationid=0&lang=th`
+- Dhammatapoda — `https://course.dhammatapoda.org/course`
 
-## 6. Commit / deploy
+and matches them to the JSON by registration `url` (course id), not by name.
+- **CHANGED** — usually a cancellation (`… ยกเลิก (Cancelled)`) or a reworded course name. A new
+  wording creates a new หลักสูตร filter entry; if it is only cosmetic, say so in the report.
+- **GONE** — in our file, starts today or later, but no longer on the site. Not changed
+  automatically: list them for the owner (removed, or moved to another id?) and act on their answer.
+- **FAILED** for a site → the network refused it or the page layout changed. Report it; nothing
+  from that site is reported as GONE.
 
-- Commit data changes with a message listing the sources checked.
-- Pushing to `main` deploys to GitHub Pages — confirm with the user before pushing to `main`.
-- After deploy, verify the live JSON with cache disabled (Pages/browser caches can lag).
+A new year's courses appear on the sites as they are published, so this one command covers both
+"new courses" and "next year's schedule". Use `tools/import-schedule.js <pdf>` only for a PDF the
+owner gave you (see `tools/README.md`); the sync afterwards fills in the urls.
+
+## 2. Bank holidays — `tools/sync-bot-holidays.js`
+
+```bash
+node tools/sync-bot-holidays.js          # dry run: + / ~ / - per year BOT publishes
+node tools/sync-bot-holidays.js --apply  # make holidays_bot.json match BOT exactly
+```
+
+Source: `https://www.bot.or.th/th/financial-institutions-holiday.html` (the calendar widget's data).
+Also read the text above the widget on that page — BOT announces special one-off holidays there
+(e.g. "กำหนดให้วันพุธที่ 16 ธันวาคม 2569 เป็นวันหยุดทำการ…เป็นกรณีพิเศษ").
+
+If the script says **"BOT returned an EMPTY year list"** (seen from US-hosted cloud sessions —
+BOT seems to serve the holiday data only to some networks): do not guess. Fetch the page with curl
+and act on the announcement text you can read; for the per-day list ask the owner to paste it from
+the page, or to run the script on a machine in Thailand.
+
+A day that is both a bank and a public holiday must also be in `holidays_general.json`.
+
+## 3. Public holidays — `holidays_general.json` (manual)
+
+Sources: Cabinet resolution on the year's holidays (มติ ครม., สำนักเลขาธิการคณะรัฐมนตรี `soc.go.th`),
+Royal Gazette `ratchakitcha.soc.go.th`; cross-check with the year's myhora / kapook holiday page.
+Watch: Buddhist days move every year, ชดเชย days, วันพืชมงคล (announced separately, government only),
+special holidays added during the year. Never compute lunar dates or fill in from memory — if the
+list is not out yet, say so and leave the provisional entries.
+
+## 4. Bridge days — `BRIDGES` in `index.html`
+
+A bridge day is one working weekday that, taken as leave, joins a holiday to a weekend (or two
+holiday blocks). Derive from the merged holiday list; format
+`'YYYY-MM-DD': 'ลา 1 วัน หยุดยาว <ช่วงวันที่> (<ชื่อวันหยุด>)'`, in date order. Show the owner the
+proposed list before writing it. Remove a bridge that a new holiday has made a real holiday.
+
+## 5. Check, stamp, hand over
+
+1. `node tools/check-data.js` → must end with `0 error(s)`; explain each remaining WARN.
+2. Set `DATA_UPDATED` in `index.html` to today — only if data changed.
+3. Run the **change-checker** agent on the change (it is required before every commit; a hook also
+   runs the validator on every data edit and before `git commit`).
+4. Commit to the working branch with a message that lists the sources checked and the date, push.
+5. Report to the owner in Thai: sources reached / refused, what changed (courses added / changed /
+   cancelled, GONE list, holidays, bridges), what is provisional or not announced yet, and the diff
+   summary (`git diff origin/main...HEAD --stat`). Ask before merging to `main`.
+6. After a merge: Pages deploys from `main`; verify the live JSON with cache disabled.

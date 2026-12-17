@@ -86,7 +86,9 @@ if (dup.length && !flag("force")) {
   process.exit(1);
 }
 
-// dhamma_events.json is CRLF with 2-space indent and no trailing newline — preserve that.
+// Keep dhamma_events.json's existing line endings (LF in git today) and trailing-newline style.
 const merged = existing.concat(clean);
-fs.writeFileSync(EVENTS, JSON.stringify(merged, null, 2).replace(/\n/g, "\r\n"), "utf8");
+const raw = fs.readFileSync(EVENTS, "utf8");
+const eol = raw.includes("\r\n") ? "\r\n" : "\n";
+fs.writeFileSync(EVENTS, JSON.stringify(merged, null, 2).replace(/\n/g, eol) + (/\r?\n$/.test(raw) ? eol : ""), "utf8");
 console.log(`\nmerged: ${existing.length} + ${clean.length} = ${merged.length} events -> dhamma_events.json`);

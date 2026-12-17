@@ -10,8 +10,10 @@ dhamma_events.json     — retreat/course schedule (loaded via fetch)
 holidays_bot.json      — bank (BOT) holidays, date-keyed map (loaded via fetch)
 holidays_general.json  — general public holidays, date-keyed map (loaded via fetch)
 dhamma_data.json       — reference notes data (unused by UI)
-tools/                 — dev-only Node tools (not served): PDF schedule importer, check-data.js validator
+tools/                 — dev-only Node tools (not served): validator, course + BOT holiday sync, PDF importer
 .claude/skills/        — update-data skill: refresh data from the official sources
+.claude/agents/        — change-checker agent: reviews every change before commit/merge
+.claude/hooks/         — check-data.sh, run by .claude/settings.json hooks
 README.md
 ```
 
@@ -92,8 +94,19 @@ refuses to merge on any warning unless `--force`.
 
 **Validating data.** Run `node tools/check-data.js` after any data change: it checks dates, the
 day-count checksum, duplicates, one-off categories, holiday coverage, weekend holidays lacking a
-ชดเชย day, and bridge coverage. Exit code 1 on errors. The `update-data` skill walks through a full
-refresh from the official sources.
+ชดเชย day, and bridge coverage. Exit code 1 on errors. Hooks in `.claude/settings.json` run it after
+every Edit/Write of a data file or `index.html`, and before every `git commit` (a failing check
+blocks the commit).
+
+**Syncing from the sources.** The websites are the source of truth for courses — the yearly PDF is
+optional. `node tools/sync-courses.js` diffs thaidhamma.net + Dhammatapoda against the JSON
+(`--apply` to write). For bank holidays the BOT page *as of the day it is checked* always wins:
+`node tools/sync-bot-holidays.js` (`--apply`); from some networks BOT returns no data and the script
+says so. The `update-data` skill walks through a full refresh.
+
+**Every change gets checked.** Before any commit, push or merge, run the `change-checker` agent
+(`.claude/agents/change-checker.md`) on the change and fix what it reports. Never merge to `main`
+without the owner reviewing the branch's changes first.
 
 ## Language
 

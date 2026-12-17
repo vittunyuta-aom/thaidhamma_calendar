@@ -6,7 +6,15 @@ Imports the official yearly course-schedule PDF
 Node only, **no dependencies, no build step** — nothing here runs on the site. The published
 calendar is still just `index.html` plus the JSON files.
 
-## Usage
+Other tools here:
+
+| tool | role |
+|---|---|
+| `check-data.js` | validate all data files (also run by the project hooks) |
+| `sync-courses.js` | diff thaidhamma.net + Dhammatapoda against `dhamma_events.json`; `--apply` writes it. The websites are the source of truth — use the PDF importer below only when a PDF is at hand |
+| `sync-bot-holidays.js` | diff the BOT holiday page against `holidays_bot.json`; `--apply` makes it match BOT |
+
+## Usage (PDF importer)
 
 ```bash
 node tools/import-schedule.js path/to/vp_schedule71.pdf
@@ -21,7 +29,7 @@ node tools/import-schedule.js path/to/vp_schedule71.pdf --merge
 
 | flag | effect |
 |---|---|
-| `--merge` | append the parsed events to `dhamma_events.json` (CRLF + 2-space indent preserved) |
+| `--merge` | append the parsed events to `dhamma_events.json` (2-space indent and the file's existing line endings preserved) |
 | `--json out.json` | write the parsed events to a file instead of/as well as merging |
 | `--year 2027` | override the Gregorian year (normally read from the "พ.ศ. 25NN" title) |
 | `--force` | merge despite warnings, validation failures, or apparent duplicates |
