@@ -10,7 +10,8 @@ dhamma_events.json     — retreat/course schedule (loaded via fetch)
 holidays_bot.json      — bank (BOT) holidays, date-keyed map (loaded via fetch)
 holidays_general.json  — general public holidays, date-keyed map (loaded via fetch)
 dhamma_data.json       — reference notes data (unused by UI)
-tools/                 — Node importer for the yearly schedule PDF (dev-only, not served)
+tools/                 — dev-only Node tools (not served): PDF schedule importer, check-data.js validator
+.claude/skills/        — update-data skill: refresh data from the official sources
 README.md
 ```
 
@@ -88,6 +89,11 @@ table's ruled lines give exact column/month boundaries and the ToUnicode CMaps g
 Venue names, the year, and the grid are auto-detected. In the PDF a trailing `71` means BE 2571 =
 **2028**, and `*` marks monk/novice-eligible courses. The importer enforces the checksum above and
 refuses to merge on any warning unless `--force`.
+
+**Validating data.** Run `node tools/check-data.js` after any data change: it checks dates, the
+day-count checksum, duplicates, one-off categories, holiday coverage, weekend holidays lacking a
+ชดเชย day, and bridge coverage. Exit code 1 on errors. The `update-data` skill walks through a full
+refresh from the official sources.
 
 ## Language
 
