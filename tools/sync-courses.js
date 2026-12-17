@@ -9,7 +9,9 @@
 //   thaidhamma.net  — one page lists every upcoming course, grouped under "<month> <BE year>" headers
 //   dhammatapoda    — one table, full Thai dates "6 ม.ค. 2570 - 17 ม.ค. 2570"
 // Both list only upcoming courses, so a course in the JSON that starts today or later but is
-// missing from the site is reported as GONE (cancelled or removed) and left for a human to decide.
+// missing from the site is GONE. Owner's rule: --apply marks GONE courses as cancelled
+// ("<code> ยกเลิก (Cancelled)") and every newly cancelled course gets cancelled_on = today, which the
+// popover shows as "(อัปเดตเมื่อ …)". Cancelled entries are kept, never deleted.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -77,6 +79,7 @@ function parseTapoda(html) {
   return out;
 }
 
+const CANCELLED = /ยกเลิก|Cancelled/i;
 const category = c => c.replace(/^[A-Za-z]{2,6}\d{6}\s+/, '').trim() || c;
 const FIELDS = ['start', 'end', 'location', 'course'];
 
@@ -121,7 +124,7 @@ const FIELDS = ['start', 'end', 'location', 'course'];
   for (const { list, host } of sources) {
     const live = new Set(list.map(s => s.url));
     events.forEach((e, i) => {
-      if (e.start >= today && e.url && e.url.includes(host) && !live.has(e.url)) gone.push({ i, e });
+      if (e.start >= today && e.url && e.url.includes(host) && !live.has(e.url) && !CANCELLED.test(e.course)) gone.push({ i, e });
     });
   }
 
@@ -130,12 +133,18 @@ const FIELDS = ['start', 'end', 'location', 'course'];
   console.log(`\nCHANGED (${changed.length})`);
   changed.forEach(({ i, s, diff }) => diff.forEach(f => console.log(`  ~ #${i} ${(events[i].course.match(/^[A-Za-z]{2,6}\d{6}/) || [s.url])[0]} ${f}: "${events[i][f]}" → "${s[f]}"`)));
   console.log(`\nURL FILLED for PDF-imported entries (${filled.length})`); filled.forEach(({ s }) => console.log('  ✓ ' + show(s)));
-  console.log(`\nGONE from the site (${gone.length}) — not changed automatically; check whether cancelled`);
+  console.log(`\nGONE from the site (${gone.length}) — --apply marks these ยกเลิก (Cancelled) with today's date`);
   gone.forEach(({ i, e }) => console.log(`  - #${i} ${show(e)}\n      ${e.url}`));
 
   if (failed) process.exitCode = 2;
-  if (!APPLY) { console.log('\nDry run. Re-run with --apply to write NEW / CHANGED / URL FILLED.'); return; }
+  if (!APPLY) { console.log('\nDry run. Re-run with --apply to write NEW / CHANGED / URL FILLED / GONE.'); return; }
   changed.forEach(({ i, s, diff }) => diff.forEach(f => { events[i][f] = s[f]; }));
+  const code = c => (c.match(/^[A-Za-z]{2,6}\d{6}/) || [''])[0];
+  gone.forEach(({ i }) => { events[i].course = (code(events[i].course) + ' ยกเลิก (Cancelled)').trim(); });
+  // Stamp the day we first saw each cancellation.
+  [...changed, ...gone].forEach(({ i }) => { if (CANCELLED.test(events[i].course) && !events[i].cancelled_on) events[i].cancelled_on = today; });
+  // A course the site re-opened loses its cancellation stamp.
+  changed.forEach(({ i }) => { if (!CANCELLED.test(events[i].course)) delete events[i].cancelled_on; });
   filled.forEach(({ i, s }) => { events[i].url = s.url; events[i].course = s.course; });
   // Insert each new course before the first later-starting one; existing order is untouched.
   for (const s of added) {

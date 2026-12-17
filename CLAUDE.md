@@ -14,6 +14,7 @@ tools/                 — dev-only Node tools (not served): validator, course +
 .claude/skills/        — update-data skill: refresh data from the official sources
 .claude/agents/        — change-checker agent: reviews every change before commit/merge
 .claude/hooks/         — check-data.sh, run by .claude/settings.json hooks
+UPDATE_LOG.md          — log of each data update: sources reached/failed, what changed, what's open
 README.md
 ```
 
@@ -46,7 +47,8 @@ README.md
 ## Data Editing
 
 - **Courses** — edit `dhamma_events.json`. Each entry: `start`, `end`, `location` (shown as
-  venue), `course`, `url` (registration link), plus `type`/`gender`/`age` (not used by the UI).
+  venue), `course`, `url` (registration link), optional `cancelled_on` (YYYY-MM-DD the cancellation
+  was found; popover shows "อัปเดตเมื่อ …"), plus `type`/`gender`/`age` (not used by the UI).
   Registration URLs follow `...&task=coursedetail&id=<ID>&Itemid=39` on thaidhamma.net.
   Note the `course` string text drives two filters: the **category** (code stripped) and the
   **duration** bucket (the "X วัน" number). Removing/changing that number reassigns its duration
@@ -102,7 +104,10 @@ blocks the commit).
 optional. `node tools/sync-courses.js` diffs thaidhamma.net + Dhammatapoda against the JSON
 (`--apply` to write). For bank holidays the BOT page *as of the day it is checked* always wins:
 `node tools/sync-bot-holidays.js` (`--apply`); from some networks BOT returns no data and the script
-says so. The `update-data` skill walks through a full refresh.
+says so. A source that can't be reached is logged in `UPDATE_LOG.md` and the existing data is
+kept. Courses that disappear from the site are marked `ยกเลิก (Cancelled)` with `cancelled_on`
+(shown in the popover as "อัปเดตเมื่อ …"). The `update-data` skill walks through a full refresh;
+it runs only when the owner asks.
 
 **Every change gets checked.** Before any commit, push or merge, run the `change-checker` agent
 (`.claude/agents/change-checker.md`) on the change and fix what it reports. Never merge to `main`

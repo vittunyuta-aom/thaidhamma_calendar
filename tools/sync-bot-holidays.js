@@ -14,7 +14,7 @@
 // widget that loads   <component>.yearslist.json   then   <component>.model.<year>.json
 // → { holidayCalendarLists: [{ month, date, holidayDescription }] }.
 // From some networks (seen from a US-hosted cloud session) BOT answers with an empty yearsList;
-// the script then stops and says so — fall back to copying the list from the page by hand.
+// the script then stops and says so — log it in UPDATE_LOG.md and keep the existing data.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -75,8 +75,8 @@ function fetchYears(lang) {
 const th = fetchYears('th');
 if (!th.years.length) {
   console.log('BOT returned an EMPTY year list — the holiday data is not reachable from this network.');
-  console.log('Nothing compared. Copy the list from https://www.bot.or.th/th/financial-institutions-holiday.html by hand,');
-  console.log('or run this script from a machine in Thailand.');
+  console.log('Nothing compared — keep the existing holidays_bot.json and log this in UPDATE_LOG.md');
+  console.log('(the BOT site itself may be down).');
   process.exit(2);
 }
 let en = { comp: null, years: [] };

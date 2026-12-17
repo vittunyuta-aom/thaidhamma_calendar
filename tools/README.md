@@ -11,8 +11,8 @@ Other tools here:
 | tool | role |
 |---|---|
 | `check-data.js` | validate all data files (also run by the project hooks) |
-| `sync-courses.js` | diff thaidhamma.net + Dhammatapoda against `dhamma_events.json`; `--apply` writes it. The websites are the source of truth — use the PDF importer below only when a PDF is at hand |
-| `sync-bot-holidays.js` | diff the BOT holiday page against `holidays_bot.json`; `--apply` makes it match BOT |
+| `sync-courses.js` | diff thaidhamma.net + Dhammatapoda against `dhamma_events.json`; `--apply` writes it, marking courses gone from the site `ยกเลิก (Cancelled)` with `cancelled_on`. The websites are the source of truth — use the PDF importer below only when a PDF is at hand |
+| `sync-bot-holidays.js` | diff the BOT holiday page against `holidays_bot.json`; `--apply` makes it match BOT. If BOT returns no data, log it in `../UPDATE_LOG.md` and keep the existing file |
 
 ## Usage (PDF importer)
 

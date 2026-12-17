@@ -2333,11 +2333,12 @@
     "start": "2026-12-23",
     "end": "2027-01-03",
     "location": "ศูนย์ธรรมกาญจนา (กาญจนบุรี)",
-    "course": "DKN260015 หลักสูตรวิปัสสนา (10วัน)",
+    "course": "DKN260015 ยกเลิก (Cancelled)",
     "url": "https://www.thaidhamma.net/index.php?option=com_thaidhamma&task=coursedetail&id=4886&Itemid=39",
     "type": "ฆราวาส,แม่ชี,ภิกษุณี",
     "gender": "ทั้งหมด",
-    "age": "18 ปีขึ้นไป"
+    "age": "18 ปีขึ้นไป",
+    "cancelled_on": "2026-12-17"
   },
   {
     "start": "2026-12-23",
@@ -2743,11 +2744,12 @@
     "start": "2027-01-27",
     "end": "2027-02-07",
     "location": "ศูนย์ธรรมสุธาลัย (นครสวรรค์)",
-    "course": "DSL270003 หลักสูตรวิปัสสนา (10วัน)",
+    "course": "DSL270003 ยกเลิก (Cancelled)",
     "url": "https://www.thaidhamma.net/index.php?option=com_thaidhamma&task=coursedetail&id=5320&Itemid=39",
     "type": "ฆราวาส,แม่ชี,ภิกษุณี",
     "gender": "ทั้งหมด",
-    "age": "18 ปีขึ้นไป"
+    "age": "18 ปีขึ้นไป",
+    "cancelled_on": "2026-12-17"
   },
   {
     "start": "2027-01-27",
@@ -2967,7 +2969,8 @@
     "url": "https://www.thaidhamma.net/index.php?option=com_thaidhamma&task=coursedetail&id=5151&Itemid=39",
     "type": "ฆราวาส,แม่ชี,ภิกษุณี",
     "gender": "ทั้งหมด",
-    "age": "18 ปีขึ้นไป"
+    "age": "18 ปีขึ้นไป",
+    "cancelled_on": "2026-12-17"
   },
   {
     "start": "2027-02-21",
@@ -3067,7 +3070,8 @@
     "url": "https://www.thaidhamma.net/index.php?option=com_thaidhamma&task=coursedetail&id=5153&Itemid=39",
     "type": "ฆราวาส,แม่ชี,ภิกษุณี",
     "gender": "ทั้งหมด",
-    "age": "18 ปีขึ้นไป"
+    "age": "18 ปีขึ้นไป",
+    "cancelled_on": "2026-12-17"
   },
   {
     "start": "2027-03-03",
@@ -3157,7 +3161,8 @@
     "url": "https://www.thaidhamma.net/index.php?option=com_thaidhamma&task=coursedetail&id=5154&Itemid=39",
     "type": "ฆราวาส,แม่ชี,ภิกษุณี",
     "gender": "ทั้งหมด",
-    "age": "18 ปีขึ้นไป"
+    "age": "18 ปีขึ้นไป",
+    "cancelled_on": "2026-12-17"
   },
   {
     "start": "2027-03-17",

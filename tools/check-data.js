@@ -41,6 +41,8 @@ events.forEach((e, i) => {
   if (!DATE.test(e.start) || !DATE.test(e.end)) { err(`${id}: bad date format`); return; }
   if (e.end < e.start) err(`${id}: end ${e.end} < start (year-boundary trap?)`);
   const cancelled = /ยกเลิก|Cancelled/i.test(e.course);
+  if (e.cancelled_on !== undefined && (!DATE.test(e.cancelled_on) || !cancelled))
+    err(`${id}: cancelled_on "${e.cancelled_on}" must be YYYY-MM-DD and only on a ยกเลิก (Cancelled) course`);
   const want = expectedSpan(e.course);
   if (!cancelled && want !== undefined && days(e.start, e.end) !== want)
     err(`${id}: end-start = ${days(e.start, e.end)} days, expected ${want}`);
