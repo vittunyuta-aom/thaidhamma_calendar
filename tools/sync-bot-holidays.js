@@ -26,9 +26,8 @@ const COMP = {
   th: '/content/bot/th/financial-institutions-holiday/jcr:content/root/container/holidaycalendar_copy',
   en: '/content/bot/en/financial-institutions-holiday/jcr:content/root/container/holidaycalendar',
 };
-const args = process.argv.slice(2);
-const APPLY = args.includes('--apply');
-const ONLY = (() => { const i = args.indexOf('--year'); return i >= 0 ? args[i + 1] : null; })();
+// Only a path of this shape is ever joined onto HOST (the page could otherwise point us anywhere).
+const COMP_RE = /^\/content\/bot\/(th|en)\/[\w/:.-]+$/;
 
 const get = url => JSON.parse(execFileSync('curl', ['-sSfL', '-m', '60', '-A', 'Mozilla/5.0 (calendar data sync)', url],
   { encoding: 'utf8', maxBuffer: 16 << 20 }));
@@ -37,7 +36,7 @@ function component(lang) {
   try {
     const html = execFileSync('curl', ['-sSfL', '-m', '60', `${HOST}/${lang}/financial-institutions-holiday.html`], { encoding: 'utf8', maxBuffer: 16 << 20 });
     const m = html.match(/<bot-holiday[^>]*url="([^"]+)\.model"/);
-    if (m) return m[1];
+    if (m && COMP_RE.test(m[1]) && !m[1].includes('..')) return m[1];
   } catch (_) { /* fall back to the known path */ }
   return COMP[lang];
 }
@@ -63,8 +62,12 @@ function toIso(row, ceYear) {
   const y4 = (text.match(/\d{4}/) || [])[0];
   const y = y4 ? (+y4 > 2400 ? +y4 - 543 : +y4) : ceYear;
   if (!m || !day) throw new Error(`cannot read a date from ${JSON.stringify(row)}`);
-  return `${y}-${pad(m)}-${pad(+day)}`;
+  const out = `${y}-${pad(m)}-${pad(+day)}`;
+  const d = new Date(out + 'T00:00:00Z');
+  if (isNaN(d) || d.toISOString().slice(0, 10) !== out) throw new Error(`not a real date ${out} from ${JSON.stringify(row)}`);
+  return out;
 }
+const desc = r => { if (typeof r.holidayDescription !== 'string' || !r.holidayDescription.trim()) throw new Error(`no holiday name in ${JSON.stringify(r)}`); return r.holidayDescription.trim(); };
 
 function fetchYears(lang) {
   const comp = component(lang);
@@ -72,50 +75,74 @@ function fetchYears(lang) {
   return { comp, years };
 }
 
-const th = fetchYears('th');
-if (!th.years.length) {
-  console.log('BOT returned an EMPTY year list — the holiday data is not reachable from this network.');
-  console.log('Nothing compared — keep the existing holidays_bot.json and log this in UPDATE_LOG.md');
-  console.log('(the BOT site itself may be down).');
-  process.exit(2);
-}
-let en = { comp: null, years: [] };
-try { en = fetchYears('en'); } catch (_) { /* English names are optional */ }
+function main() {
+  const args = process.argv.slice(2);
+  const APPLY = args.includes('--apply');
+  const ONLY = (() => { const i = args.indexOf('--year'); return i >= 0 ? args[i + 1] : null; })();
 
-const data = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-let changes = 0;
-for (const beYear of th.years.filter(y => !ONLY || String(y) === ONLY)) {
-  const ce = +beYear > 2400 ? +beYear - 543 : +beYear;
-  const rows = get(`${HOST}${th.comp}.model.${beYear}.json`).holidayCalendarLists || [];
-  if (!rows.length) { console.log(`${beYear}: BOT lists no holidays — skipped`); continue; }
-  const enNames = {};
-  const enYear = en.years.find(y => +y === ce || +y - 543 === ce);
-  if (enYear) for (const r of get(`${HOST}${en.comp}.model.${enYear}.json`).holidayCalendarLists || []) {
-    try { enNames[toIso(r, ce)] = r.holidayDescription.trim(); } catch (_) { /* ignore */ }
+  let th;
+  try { th = fetchYears('th'); } catch (e) {
+    console.log(`BOT could not be reached (${String(e.message).split('\n')[0]}).`);
+    console.log('Nothing compared — keep the existing holidays_bot.json and log this in UPDATE_LOG.md.');
+    process.exit(2);
   }
-  const bot = {};
-  for (const r of rows) bot[toIso(r, ce)] = r.holidayDescription.trim();
+  if (!th.years.length) {
+    console.log('BOT returned an EMPTY year list — the holiday data is not reachable from this network.');
+    console.log('Nothing compared — keep the existing holidays_bot.json and log this in UPDATE_LOG.md');
+    console.log('(the BOT site itself may be down).');
+    process.exit(2);
+  }
+  let en = { comp: null, years: [] };
+  try { en = fetchYears('en'); } catch (_) { /* English names are optional */ }
 
-  const ours = Object.keys(data).filter(k => k.startsWith(ce + '-'));
-  console.log(`\n${beYear} (${ce}): BOT ${Object.keys(bot).length} days, ours ${ours.length}`);
-  for (const k of Object.keys(bot).sort()) {
-    if (!data[k]) { changes++; console.log(`  + ${k} ${bot[k]}`); if (APPLY) data[k] = { th: bot[k], en: enNames[k] || data[k]?.en || bot[k] }; }
-    else if (data[k].th !== bot[k]) { changes++; console.log(`  ~ ${k} "${data[k].th}" → "${bot[k]}"`); if (APPLY) data[k] = { th: bot[k], en: enNames[k] || data[k].en }; }
+  const data = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+  let changes = 0;
+  for (const beYear of th.years.filter(y => !ONLY || String(y) === ONLY)) {
+    const ce = +beYear > 2400 ? +beYear - 543 : +beYear;
+    const rows = get(`${HOST}${th.comp}.model.${beYear}.json`).holidayCalendarLists || [];
+    if (!rows.length) { console.log(`${beYear}: BOT lists no holidays — skipped`); continue; }
+    const enNames = {};
+    const enYear = en.years.find(y => +y === ce || +y - 543 === ce);
+    if (enYear) for (const r of get(`${HOST}${en.comp}.model.${enYear}.json`).holidayCalendarLists || []) {
+      try { enNames[toIso(r, ce)] = desc(r); } catch (_) { /* English names are optional */ }
+    }
+    const bot = {};
+    for (const r of rows) {
+      const k = toIso(r, ce);
+      if (!k.startsWith(ce + '-')) throw new Error(`${beYear}: BOT row ${k} is outside the year — refusing to guess`);
+      bot[k] = desc(r);
+    }
+
+    const ours = Object.keys(data).filter(k => k.startsWith(ce + '-'));
+    console.log(`\n${beYear} (${ce}): BOT ${Object.keys(bot).length} days, ours ${ours.length}`);
+    for (const k of Object.keys(bot).sort()) {
+      if (!data[k]) { changes++; console.log(`  + ${k} ${bot[k]}`); if (APPLY) data[k] = { th: bot[k], en: enNames[k] || bot[k] }; }
+      else if (data[k].th !== bot[k]) { changes++; console.log(`  ~ ${k} "${data[k].th}" → "${bot[k]}"`); if (APPLY) data[k] = { th: bot[k], en: enNames[k] || data[k].en }; }
+    }
+    for (const k of ours) if (!bot[k]) {
+      // Special one-off days are sometimes announced only in the page text above the widget
+      // (e.g. 2026-12-16). Never drop those automatically — a human checks the page text.
+      if (/พิเศษ|special/i.test(data[k].th + ' ' + data[k].en)) { console.log(`  ? ${k} ${data[k].th} — special day not in the widget; kept, check the page text`); continue; }
+      changes++; console.log(`  - ${k} ${data[k].th} (not on BOT's list)`); if (APPLY) delete data[k];
+    }
   }
-  for (const k of ours) if (!bot[k]) {
-    // Special one-off days are sometimes announced only in the page text above the widget
-    // (e.g. 2026-12-16). Never drop those automatically — a human checks the page text.
-    if (/พิเศษ|special/i.test(data[k].th + ' ' + data[k].en)) { console.log(`  ? ${k} ${data[k].th} — special day not in the widget; kept, check the page text`); continue; }
-    changes++; console.log(`  - ${k} ${data[k].th} (not on BOT's list)`); if (APPLY) delete data[k];
+  console.log(`\n${changes} difference(s).`);
+  if (APPLY && changes) {
+    const sorted = Object.fromEntries(Object.keys(data).sort().map(k => [k, data[k]]));
+    const raw = fs.readFileSync(FILE, 'utf8');
+    const eol = raw.includes('\r\n') ? '\r\n' : '\n';
+    // Same layout as the hand-written file: one holiday per line.
+    const body = Object.entries(sorted).map(([k, v]) => `  ${JSON.stringify(k)}: { "th": ${JSON.stringify(v.th)}, "en": ${JSON.stringify(v.en)} }`).join(',' + eol);
+    fs.writeFileSync(FILE, '{' + eol + body + eol + '}' + (/\r?\n$/.test(raw) ? eol : ''), 'utf8');
+    console.log(`Wrote ${FILE}. Check that the ชดเชย names read well, then run: node tools/check-data.js`);
+  } else if (!APPLY && changes) console.log('Dry run. Re-run with --apply to make holidays_bot.json match BOT.');
+}
+
+module.exports = { toIso };
+if (require.main === module) {
+  try { main(); } catch (e) {
+    console.log(`Stopped: ${e.message}`);
+    console.log('Nothing was written — keep the existing holidays_bot.json and log this in UPDATE_LOG.md.');
+    process.exit(2);
   }
 }
-console.log(`\n${changes} difference(s).`);
-if (APPLY && changes) {
-  const sorted = Object.fromEntries(Object.keys(data).sort().map(k => [k, data[k]]));
-  const raw = fs.readFileSync(FILE, 'utf8');
-  const eol = raw.includes('\r\n') ? '\r\n' : '\n';
-  // Same layout as the hand-written file: one holiday per line.
-  const body = Object.entries(sorted).map(([k, v]) => `  ${JSON.stringify(k)}: { "th": ${JSON.stringify(v.th)}, "en": ${JSON.stringify(v.en)} }`).join(',' + eol);
-  fs.writeFileSync(FILE, '{' + eol + body + eol + '}' + (/\r?\n$/.test(raw) ? eol : ''), 'utf8');
-  console.log(`Wrote ${FILE}. Check that the ชดเชย names read well, then run: node tools/check-data.js`);
-} else if (!APPLY && changes) console.log('Dry run. Re-run with --apply to make holidays_bot.json match BOT.');

@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // Validate the calendar's data files. Dev-only; nothing here runs on the site.
 //   node tools/check-data.js            → report; exit 1 if any ERROR
-// Checks: event fields/dates, end<start, day-count checksum, duplicates, one-off course
-// categories, holiday keys/coverage, weekend holidays lacking an in-lieu day, bridge coverage,
-// and the DATA_UPDATED stamp.
+// Checks: event fields/dates, end<start, day-count checksum, registration-link shape, cancelled_on,
+// duplicates, one-off course categories, holiday keys/coverage, weekend holidays lacking an
+// in-lieu day, bridge days and coverage, and the DATA_UPDATED stamp.
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const R = require('./rules');
 
 const root = path.join(__dirname, '..');
 const read = f => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8'));
@@ -20,35 +21,37 @@ const err = m => { errors++; console.log('ERROR  ' + m); };
 const warn = m => { warnings++; console.log('WARN   ' + m); };
 const info = m => console.log('INFO   ' + m);
 
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+// A real calendar date in YYYY-MM-DD (2026-02-31 is rejected, not silently rolled over).
+const DATE = { test: s => typeof s === 'string' && DATE_RE.test(s) && !isNaN(toDate(s)) && toDate(s).toISOString().slice(0, 10) === s };
 const toDate = s => new Date(s + 'T00:00:00Z');
 const days = (a, b) => Math.round((toDate(b) - toDate(a)) / 864e5);
 const dow = s => toDate(s).getUTCDay(); // 0 Sun … 6 Sat
 const addDays = (s, n) => new Date(toDate(s).getTime() + n * 864e5).toISOString().slice(0, 10);
 
-// Same rules as index.html courseCategory()/courseDuration().
-const category = c => c.replace(/^[A-Za-z]{2,6}\d{6}\s+/, '').trim() || c;
-const duration = c => { const m = c.match(/(\d+)\s*วัน/); return m ? +m[1] : null; };
-const EXPECTED = { 1: 0, 3: 3, 10: 11, 20: 21, 30: 31, 45: 46, 60: 61 };
-const expectedSpan = c => /สติปัฏฐาน/.test(c) ? 9 : EXPECTED[duration(c)];
+const category = R.courseCategory;
+const today = R.todayTH();
+if (!Array.isArray(events) || !events.length) { console.log('ERROR  dhamma_events.json: must be a non-empty array'); process.exit(1); }
 
 // ---- events -------------------------------------------------------------------------------
 const seen = new Map();
 const catCount = {};
 events.forEach((e, i) => {
   const id = `#${i} ${e.start} ${e.location} ${e.course}`;
-  for (const f of ['start', 'end', 'location', 'course']) if (!e[f]) err(`${id}: missing ${f}`);
-  if (!DATE.test(e.start) || !DATE.test(e.end)) { err(`${id}: bad date format`); return; }
+  if (!e || typeof e !== 'object') { err(`#${i}: not an object`); return; }
+  for (const f of ['start', 'end', 'location', 'course'])
+    if (typeof e[f] !== 'string' || !e[f]) { err(`${id}: missing ${f}`); return; }
+  if (!DATE.test(e.start) || !DATE.test(e.end)) { err(`${id}: bad date (must be a real YYYY-MM-DD)`); return; }
   if (e.end < e.start) err(`${id}: end ${e.end} < start (year-boundary trap?)`);
-  const cancelled = /ยกเลิก|Cancelled/i.test(e.course);
-  if (e.cancelled_on !== undefined && (!DATE.test(e.cancelled_on) || !cancelled))
-    err(`${id}: cancelled_on "${e.cancelled_on}" must be YYYY-MM-DD and only on a ยกเลิก (Cancelled) course`);
-  const want = expectedSpan(e.course);
-  if (!cancelled && want !== undefined && days(e.start, e.end) !== want)
+  // cancelled_on = the day we first saw the course cancelled or gone; the course keeps its name.
+  if (e.cancelled_on !== undefined && (!DATE.test(e.cancelled_on) || e.cancelled_on > today))
+    err(`${id}: cancelled_on "${e.cancelled_on}" must be a real YYYY-MM-DD, not in the future`);
+  const want = R.expectedSpan(e.course);
+  if (want !== undefined && days(e.start, e.end) !== want)
     err(`${id}: end-start = ${days(e.start, e.end)} days, expected ${want}`);
-  if (!e.url) warn(`${id}: no registration url`);
-  else if (!/^https:\/\/(www\.thaidhamma\.net\/.*task=coursedetail&id=\d+|course\.dhammatapoda\.org\/course\/detail\/)/.test(e.url))
-    warn(`${id}: unusual url ${e.url}`);
+  // The site renders url as a link: only the two known registration-link shapes are allowed.
+  if (e.url === undefined || e.url === '') warn(`${id}: no registration url`);
+  else if (typeof e.url !== 'string' || !R.isValidUrl(e.url)) err(`${id}: url is not a known registration link: ${e.url}`);
   const key = `${e.start}|${e.location}|${category(e.course)}`;
   if (seen.has(key)) warn(`${id}: looks like a duplicate of #${seen.get(key)}`);
   else seen.set(key, i);
@@ -56,6 +59,7 @@ events.forEach((e, i) => {
     const k = 'url|' + e.url;
     if (seen.has(k)) err(`${id}: same url as #${seen.get(k)}`); else seen.set(k, i);
   }
+  if (R.CANCELLED_RE.test(e.course)) return;   // legacy "<code> ยกเลิก (Cancelled)" text is not a category
   const cat = category(e.course);
   catCount[cat] = (catCount[cat] || 0) + 1;
 });
@@ -72,7 +76,8 @@ for (const [name, map] of [['holidays_bot.json', bot], ['holidays_general.json',
   const keys = Object.keys(map);
   keys.forEach(k => {
     if (!DATE.test(k)) err(`${name}: bad key ${k}`);
-    if (!map[k].th || !map[k].en) err(`${name} ${k}: needs both th and en`);
+    if (!map[k] || typeof map[k].th !== 'string' || !map[k].th || typeof map[k].en !== 'string' || !map[k].en)
+      err(`${name} ${k}: needs both th and en`);
   });
   if (keys.join() !== [...keys].sort().join()) warn(`${name}: keys not in date order`);
   const years = new Set(keys.map(k => +k.slice(0, 4)));
@@ -96,6 +101,7 @@ info(`holidays: bot ${Object.keys(bot).length}, general ${Object.keys(pub).lengt
 // ---- bridges + DATA_UPDATED ---------------------------------------------------------------
 const bridges = [...(html.match(/const BRIDGES\s*=\s*\{([\s\S]*?)\n\};/) || [, ''])[1].matchAll(/'(\d{4}-\d{2}-\d{2})'/g)].map(m => m[1]);
 bridges.forEach(b => {
+  if (!DATE.test(b)) { err(`BRIDGES ${b}: not a real date`); return; }
   if (dow(b) === 0 || dow(b) === 6) err(`BRIDGES ${b}: is a weekend`);
   if (bot[b] || pub[b]) err(`BRIDGES ${b}: is already a holiday`);
 });

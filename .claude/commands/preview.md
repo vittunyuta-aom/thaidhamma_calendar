@@ -1,7 +1,8 @@
 Serve the calendar over HTTP locally and open it in the browser. A server is REQUIRED — the app
 fetches JSON, which the browser blocks on `file://`.
 
-Project directory: <project-root>
+Run everything from the project root (the folder that holds `index.html`; in Claude Code that is
+`$CLAUDE_PROJECT_DIR`). Never write a machine-specific absolute path into this repo.
 
 Pick the first available server (this machine may not have Python or Node — check first):
 1. `python -m http.server 8080`  (or `py -m http.server 8080` / `python3 -m http.server 8080`)
@@ -12,7 +13,7 @@ If none of the above are installed, use this dependency-free PowerShell static s
 background from the project directory):
 
 ```powershell
-$root = '<project-root>'
+$root = (Get-Location).Path   # run from the project root
 $l = [System.Net.HttpListener]::new(); $l.Prefixes.Add('http://localhost:8080/'); $l.Start()
 while ($l.IsListening) {
   $ctx = $l.GetContext()

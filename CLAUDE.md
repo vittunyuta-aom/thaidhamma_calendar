@@ -9,8 +9,8 @@ index.html             — app shell: inline CSS + vanilla JS (no embedded data)
 dhamma_events.json     — retreat/course schedule (loaded via fetch)
 holidays_bot.json      — bank (BOT) holidays, date-keyed map (loaded via fetch)
 holidays_general.json  — general public holidays, date-keyed map (loaded via fetch)
-dhamma_data.json       — reference notes data (unused by UI)
-tools/                 — dev-only Node tools (not served): validator, course + BOT holiday sync, PDF importer
+tools/                 — dev-only Node tools (not served): shared rules, validator, course + BOT holiday sync,
+                         PDF importer, tests (node --test tools/test/*.test.js)
 .claude/skills/        — update-data skill: refresh data from the official sources
 .claude/agents/        — change-checker agent: reviews every change before commit/merge
 .claude/hooks/         — check-data.sh, run by .claude/settings.json hooks
@@ -40,15 +40,23 @@ README.md
   (`courseCategory()` strips the `DSN260008 ` code → ~11 categories); duration buckets by the stated
   "X วัน" (`courseDuration()`, else `อื่นๆ`); month by `start` YYYY-MM. The day popover still shows
   the full course string (with code). To add a filter, add one entry to `FILTERS` + its dropdown markup.
-- **Popover** — interactive `#tooltip`: hover-open and reachable on desktop, tap-to-open on
-  mobile; each course row is an `<a href>` to its registration page (`r.url`)
+- **Popover** — interactive `#tooltip`, built on demand by `buildTip(date)` with DOM APIs (text is
+  never inserted as HTML; day cells carry only `data-date`). Mouse hover opens it on desktop; on
+  touch screens a tap opens it as a bottom sheet; keyboard: Tab to a day, Enter/Space, Esc closes.
+  Each open course row is an `<a href>` to its registration page — `safeUrl()` renders only the two
+  official link shapes (same as `tools/rules.js`). Cancelled courses (`cancelled_on`, or legacy
+  "ยกเลิก (Cancelled)" text) are listed struck through without a link and never count as dots,
+  colours, the course count or filter options.
+- **Security** — a CSP `<meta>` allows only the page's own origin (plus its inline script/style);
+  no third-party scripts, fonts or images.
 - **Local run** — must be served over HTTP (fetch is blocked on `file://`)
 
 ## Data Editing
 
 - **Courses** — edit `dhamma_events.json`. Each entry: `start`, `end`, `location` (shown as
   venue), `course`, `url` (registration link), optional `cancelled_on` (YYYY-MM-DD the cancellation
-  was found; popover shows "อัปเดตเมื่อ …"), plus `type`/`gender`/`age` (not used by the UI).
+  was found; the course keeps its original name and the popover shows it struck through with
+  "ยกเลิก (อัปเดตเมื่อ …)"), plus `type`/`gender`/`age` (not used by the UI).
   Registration URLs follow `...&task=coursedetail&id=<ID>&Itemid=39` on thaidhamma.net.
   Note the `course` string text drives two filters: the **category** (code stripped) and the
   **duration** bucket (the "X วัน" number). Removing/changing that number reassigns its duration
@@ -63,6 +71,8 @@ README.md
   a `"YYYY-MM-DD": { "th": ..., "en": ... }` map. Put a date in both files if it's both a bank and
   public holiday.
 - **Bridge days** — still the `BRIDGES` object in `index.html` (`"YYYY-MM-DD"` → Thai string).
+  2027 uses the rule: a working weekday that joins two days-off runs into 4+ days, one being a
+  holiday — re-derive when that year's holidays change.
 - **Last-updated date** — after any data change (courses, holidays, bridges), set `DATA_UPDATED`
   in `index.html` to today's date (`"YYYY-MM-DD"`). The header shows it as "อัปเดตข้อมูล …".
 
@@ -95,19 +105,26 @@ Venue names, the year, and the grid are auto-detected. In the PDF a trailing `71
 refuses to merge on any warning unless `--force`.
 
 **Validating data.** Run `node tools/check-data.js` after any data change: it checks dates, the
-day-count checksum, duplicates, one-off categories, holiday coverage, weekend holidays lacking a
-ชดเชย day, and bridge coverage. Exit code 1 on errors. Hooks in `.claude/settings.json` run it after
-every Edit/Write of a data file or `index.html`, and before every `git commit` (a failing check
-blocks the commit).
+day-count checksum, registration-link shape, `cancelled_on`, duplicates, one-off categories,
+holiday coverage, weekend holidays lacking a ชดเชย day, and bridges. Exit code 1 on errors. Tests:
+`node --test tools/test/*.test.js`. The hook script `.claude/hooks/check-data.sh` (wired in
+`.claude/settings.json`) runs the validator after every Edit/Write of a data file or `index.html`,
+and before every `git commit` also runs a **privacy scan** of the staged lines: a personal
+home-folder path blocks the commit (as does a failing check).
 
 **Syncing from the sources.** The websites are the source of truth for courses — the yearly PDF is
 optional. `node tools/sync-courses.js` diffs thaidhamma.net + Dhammatapoda against the JSON
 (`--apply` to write). For bank holidays the BOT page *as of the day it is checked* always wins:
 `node tools/sync-bot-holidays.js` (`--apply`); from some networks BOT returns no data and the script
 says so. A source that can't be reached is logged in `UPDATE_LOG.md` and the existing data is
-kept. Courses that disappear from the site are marked `ยกเลิก (Cancelled)` with `cancelled_on`
-(shown in the popover as "อัปเดตเมื่อ …"). The `update-data` skill walks through a full refresh;
+kept. Courses that the site cancels, or that disappear from it, keep their name and get
+`cancelled_on` (shown in the popover as "ยกเลิก (อัปเดตเมื่อ …)"); a mass disappearance is refused
+as a probably-broken page unless `--force`. The `update-data` skill walks through a full refresh;
 it runs only when the owner asks.
+
+**Privacy.** This repo is public. Never write a machine-specific absolute path (a home folder with
+a user name), an email address or other personal details into any file or commit message; use
+paths relative to the project root.
 
 **Every change gets checked.** Before any commit, push or merge, run the `change-checker` agent
 (`.claude/agents/change-checker.md`) on the change and fix what it reports. Never merge to `main`
@@ -115,7 +132,8 @@ without the owner reviewing the branch's changes first.
 
 ## Language
 
-UI is bilingual Thai/English. Thai text uses Sarabun / Noto Sans Thai fonts loaded from Google Fonts.
+UI is bilingual Thai/English. The font stack names Sarabun / Noto Sans Thai, used only if installed
+on the device — no web fonts are loaded (the page's CSP allows only its own origin).
 
 ## Deployment
 

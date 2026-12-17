@@ -49,7 +49,11 @@ Review whichever the caller asked for; if unsure, review both.
    mode if it has one (never `--apply`/`--merge`).
 9. **Docs** — if behaviour, files or commands changed, CLAUDE.md / README.md / the skill mention
    them; no stale instructions left behind.
-10. **Hygiene** — no secrets, no personal data, no large or stray files (scratch output, PDFs,
+10. **Hygiene** — no secrets, no personal data — in particular **no machine-specific absolute path
+    that contains a user name** (a Windows or macOS user folder, a Linux home folder) and no email
+    address, in any changed file *or* in the commit messages (`git log origin/main..HEAD`). This repo
+    is public: any such hit is ❌, quote only the file and line, never repeat the path itself in the
+    report. Also no large or stray files (scratch output, PDFs,
     `node_modules`), no model names in code, data or docs (the commit attribution trailers the
     harness requires are fine).
 

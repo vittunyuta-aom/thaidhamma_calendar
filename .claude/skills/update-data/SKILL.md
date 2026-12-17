@@ -20,8 +20,11 @@ run without stopping for questions unless a rule below says to ask.
 - A source that cannot be reached (site down, refused, empty data, layout changed): **log it in
   `UPDATE_LOG.md` and carry on with the data we already have.** Do not guess and do not block the
   run waiting for the owner.
-- A course that disappears from its website is marked cancelled with the date we found out
-  (`sync-courses.js --apply` does this); cancelled courses are never deleted.
+- A course that the website cancels or that disappears from it is marked cancelled with the date
+  we found out (`cancelled_on`; `sync-courses.js --apply` does this). It keeps its original name and
+  is never deleted.
+- Privacy: the repo is public — never write a machine-specific absolute path, an email address or
+  other personal details into a file, the log or a commit message.
 - Every run gets an entry in `UPDATE_LOG.md`, even when nothing changed.
 - Never merge to `main` yourself: push to the working branch, show the owner the change, merge only
   when they say so.
@@ -37,7 +40,7 @@ node tools/check-data.js        # note every WARN/ERROR before changing anything
 
 ```bash
 node tools/sync-courses.js            # dry run: NEW / CHANGED / URL FILLED / GONE
-node tools/sync-courses.js --apply    # writes NEW, CHANGED and URL FILLED
+node tools/sync-courses.js --apply    # writes all of it (refuses a suspicious GONE count without --force)
 ```
 
 It reads two pages, each listing every upcoming course:
@@ -45,13 +48,19 @@ It reads two pages, each listing every upcoming course:
 - Dhammatapoda — `https://course.dhammatapoda.org/course`
 
 and matches them to the JSON by registration `url` (course id), not by name.
-- **CHANGED** — usually a cancellation (`… ยกเลิก (Cancelled)`) or a reworded course name. A new
-  wording creates a new หลักสูตร filter entry; if it is only cosmetic, say so in the report.
-- **GONE** — in our file, starts today or later, but no longer on the site. `--apply` turns it
-  into `<code> ยกเลิก (Cancelled)` with `cancelled_on` = today; the popover shows
-  "(อัปเดตเมื่อ …)". Every newly cancelled course gets the same stamp. List them in the report.
-- **FAILED** for a site → the network refused it or the page layout changed. Report it; nothing
-  from that site is reported as GONE.
+- **CHANGED** — dates, venue or a reworded course name. A new wording creates a new หลักสูตร
+  filter entry; if it is only cosmetic, say so in the report.
+- **CANCELLED on the site** — the site shows `<code> ยกเลิก (Cancelled)`. `--apply` sets
+  `cancelled_on` = today and keeps our course name. **RE-OPENED** clears it.
+- **GONE** — in our file, starts today or later, not cancelled, but no longer on the site.
+  `--apply` sets `cancelled_on` = today (name kept); the popover shows it struck through with
+  "ยกเลิก (อัปเดตเมื่อ …)". List them in the report.
+- **SKIPPED row** — a row whose link is not an official course link; it is never written. Report it.
+- **FAILED** for a site → the network refused it, the page layout changed, or it listed under half
+  the upcoming courses we hold (truncated page). Report it; nothing from that site is changed or
+  reported as GONE.
+- **Safety limit** — more GONE than max(10, 5%) of a site's upcoming courses almost always means a
+  broken page; `--apply` refuses. Check the site by hand; use `--force` only if it is real.
 
 A new year's courses appear on the sites as they are published, so this one command covers both
 "new courses" and "next year's schedule". Use `tools/import-schedule.js <pdf>` only for a PDF the
@@ -70,8 +79,8 @@ Also read the text above the widget on that page — BOT announces special one-o
 
 How BOT's page works: the HTML holds only the announcement text; the day-by-day list is loaded by
 the page's script from a separate data URL (`…holidaycalendar_copy.yearslist.json`, then
-`….model.<year>.json`), which is what the script reads. If it says **"BOT returned an EMPTY year
-list"** or any fetch fails (on 2026-12-17 the list was empty and the owner could not open the site
+`….model.<year>.json`), which is what the script reads. If it exits 2 (**"BOT returned an EMPTY
+year list"**, "could not be reached", or "Stopped: …") (on 2026-12-17 the list was empty and the owner could not open the site
 either): act on the announcement text you can read, log the rest as unreachable in
 `UPDATE_LOG.md`, and keep our existing bank-holiday data.
 
@@ -87,8 +96,9 @@ list is not out yet, say so and leave the provisional entries.
 
 ## 4. Bridge days — `BRIDGES` in `index.html`
 
-A bridge day is one working weekday that, taken as leave, joins a holiday to a weekend (or two
-holiday blocks). Derive from the merged holiday list; format
+A bridge day is one working weekday that, taken as leave, joins two days-off runs (weekend /
+holiday) into 4+ days, at least one day a holiday. Derive from the merged holiday list (as done for
+2027 — see the comment in `BRIDGES`); format
 `'YYYY-MM-DD': 'ลา 1 วัน หยุดยาว <ช่วงวันที่> (<ชื่อวันหยุด>)'`, in date order. Show the owner the
 proposed list before writing it. Remove a bridge that a new holiday has made a real holiday.
 
@@ -97,6 +107,7 @@ proposed list before writing it. Remove a bridge that a new holiday has made a r
 1. Add an entry at the top of `UPDATE_LOG.md` (same layout as the previous ones): each source
    ✅ / ⚠️ / ❌ with what happened, what changed, what is still open.
 2. `node tools/check-data.js` → must end with `0 error(s)`; explain each remaining WARN.
+   `node --test tools/test/*.test.js` → all pass.
 3. Set `DATA_UPDATED` in `index.html` to today — only if data changed.
 4. Run the **change-checker** agent on the change (it is required before every commit; a hook also
    runs the validator on every data edit and before `git commit`).

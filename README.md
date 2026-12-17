@@ -1,6 +1,7 @@
 # thaidhamma_calendar
 
-A simplified, single-page **Thai Dhamma retreat calendar for 2026–2027 (พ.ศ. 2569–2570)**. It
+A simplified, single-page **Thai Dhamma retreat calendar** (courses currently run Apr 2026 – Jan 2028,
+พ.ศ. 2569–2571 — the range follows the data). It
 overlays meditation retreat courses on a rolling calendar together with Thai public/bank holidays
 and "bridge days" (take 1 day of leave for a long weekend).
 
@@ -14,9 +15,12 @@ and [Dhammatapoda](https://course.dhammatapoda.org/course) (เขาใหญ�
 - Thai public holidays + bank-only holidays, color-coded
 - Bridge-day suggestions, with a **toggle to show/hide them**
 - Retreat courses loaded from `dhamma_events.json`, color-coded by venue
-- Filter by venue (สถานที่) and by course (หลักสูตร)
-- Hover (desktop) or tap a day (mobile) to open a popover of that day's courses —
-  **click a course to jump to its registration page** on thaidhamma.net or dhammatapoda.org
+- Filter by venue (สถานที่), course (หลักสูตร), duration (ระยะเวลา) and start month (เดือนเริ่ม)
+- Hover (desktop), tap a day (mobile — opens as a bottom sheet) or Tab + Enter (keyboard) to open a
+  popover of that day's courses — **click a course to jump to its registration page** on
+  thaidhamma.net or dhammatapoda.org
+- Cancelled courses (or ones gone from the site) stay listed in the popover, struck through with
+  "ยกเลิก (อัปเดตเมื่อ …)", but are not counted as dots
 - Header shows the **data last-updated date** ("อัปเดตข้อมูล …"), taken from `DATA_UPDATED` in
   `index.html` — bump it whenever course/holiday/bridge data changes (not for code-only changes)
 - Print / Save-as-PDF friendly
@@ -42,9 +46,11 @@ An array of objects:
 }
 ```
 
-The calendar uses `start`, `end`, `location` (shown as venue), `course`, and `url` (the
-registration link). To change the displayed courses, edit `dhamma_events.json` — no code changes
-needed.
+The calendar uses `start`, `end`, `location` (shown as venue), `course`, `url` (the registration
+link — only the two official link shapes are rendered; anything else is dropped) and the optional
+`cancelled_on` (`"YYYY-MM-DD"`, the day the cancellation was found; the course keeps its name). To
+change the displayed courses, edit `dhamma_events.json` — no code changes needed — then run
+`node tools/check-data.js`.
 
 The 2027 (พ.ศ. 2570) entries were first imported from the official schedule PDF (no codes, no
 links), then reconciled against the live websites on 2026-11-22: every course now carries its
@@ -69,7 +75,8 @@ Two separate files, each a date-keyed map:
 
 A date that appears in **both** files is rendered as a combined holiday (bank + public). The app
 merges the two maps at load time. Bridge days remain defined in the `BRIDGES` object inside
-`index.html`. Holidays are populated for **2026 and 2027 (พ.ศ. 2569–2570)**.
+`index.html` (2026 hand-picked; 2027 = a weekday that joins two days-off runs into 4+ days).
+Holidays are populated for **2026 and 2027 (พ.ศ. 2569–2570)**; 2028 is not announced yet.
 
 ## Data sources / references
 
@@ -89,6 +96,12 @@ The toolbar offers four multi-select filters — **สถานที่** (venu
 stripped), **ระยะเวลา** (duration: 1/3/10/20/30/45/60 วัน + อื่นๆ), **เดือนเริ่ม** (start month) — plus a
 **Bridge Day** show/hide toggle.
 
+## Developer tools
+
+`tools/` holds dev-only Node scripts (no dependencies; nothing there runs on the site): the data
+validator, the course and BOT-holiday sync tools and the PDF importer — see [`tools/README.md`](tools/README.md).
+Tests: `node --test tools/test/*.test.js`. Each data refresh is logged in [`UPDATE_LOG.md`](UPDATE_LOG.md).
+
 ## Running locally
 
 Because the page fetches `dhamma_events.json`, it must be served over HTTP (opening the file
@@ -102,5 +115,5 @@ Then open <http://localhost:8080>.
 
 ## Deployment
 
-Static site — push to `main` and GitHub Pages serves `index.html` (and `dhamma_events.json`)
-as-is. No build step.
+Static site — push to `main` and GitHub Pages serves `index.html` and the JSON files as-is.
+No build step.

@@ -20,7 +20,7 @@ by its own pid.
      re-parsed as HTML, `href`/`style` attributes). Is all JSON-derived text escaped for the right
      context? Can a `url` like `javascript:` or one with quotes break out of `href`? Is escaped HTML
      stored in an attribute and then injected again (double-context bugs)?
-   - Third-party resources (Google Fonts): integrity, privacy, a missing Content-Security-Policy,
+   - Third-party resources (fonts, scripts): integrity, privacy, the Content-Security-Policy,
      `rel="noopener"` on external links, referrer policy.
    - Prove a suspected injection with a crafted local copy of the data served locally — never by
      changing the repo's files.
@@ -29,7 +29,9 @@ by its own pid.
      shell), unsafe parsing of remote HTML, writing files from remote data, path handling.
    - `.claude/hooks/*.sh` and `.claude/settings.json`: quoting, what input they trust, whether a
      hook can be bypassed or fail open.
-   - Secrets, personal data, tokens in the tree and in `git log -p` history.
+   - Secrets, personal data, tokens in the tree and in `git log -p` history — especially
+     machine-specific absolute paths containing a user name, and email addresses. When reporting
+     one, give the file/commit and line only; never repeat the personal value itself.
    - GitHub Pages serves the whole repo: what non-site files (tools, `.claude/`, logs, docs) are
      publicly reachable, and does any of it matter?
 3. **Correctness** — date handling (time zones, `new Date('YYYY-MM-DD')` UTC pitfalls, BE/CE,
@@ -45,8 +47,8 @@ by its own pid.
 7. **Accessibility & UX** — keyboard access to day cells / popover / filter dropdowns, focus
    handling, ARIA, colour contrast of venue colours, mobile layout, `lang` attributes.
 8. **Maintainability** — dead code, duplication between `index.html` and the tools (category and
-   duration rules copied in several places), magic values, naming, comments that no longer match
-   the code, `dhamma_data.json` (unused).
+   duration rules — `tools/rules.js` vs the inline copies in `index.html`), magic values, naming,
+   comments that no longer match the code, unused files.
 9. **Tooling & process** — the sync tools, validator, importer, hooks and agents: gaps, fragile
    parsing, misleading messages, missing tests, things the docs promise that the code does not do
    (and the reverse).
