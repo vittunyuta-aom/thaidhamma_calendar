@@ -4,29 +4,12 @@
 #   PreToolUse  Bash        → before `git commit`: validate the data AND scan the staged diff for
 #                             personal absolute paths (user folders) — this repo is public.
 # Exit 2 = blocking: Claude sees stderr and, for PreToolUse, the commit does not run.
-# Parses the hook JSON with node (already required by the tools), so no jq is needed.
+# parse-input.js reads the hook JSON (node is already required by the tools; no jq needed)
+# and also scans a commit's command/message for personal paths.
 set -u
 dir="${CLAUDE_PROJECT_DIR:-$(pwd)}"
 
-read_input() {
-  node -e '
-let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
-  let j;try{j=JSON.parse(s)}catch(e){console.log("bad");return}
-  const t=j.tool_input||{};
-  if(j.tool_name==="Bash"){
-    // Only a git commit counts — do not depend on the settings "if" filter being honoured.
-    const c=t.command||"";
-    if(!/(^|[;&|(\s])git\s+(-[^\s]+\s+)*commit\b/.test(c)){console.log("other");return}
-    // The commit message is part of the command (-m / heredoc): it must not carry a personal path either.
-    // The folder of this checkout (e.g. a cd before the commit) is not personal data; remove it first.
-    const own=process.env.PROJ_DIR||"";
-    const msg=own?c.split(own).join(""):c;
-    console.log(new RegExp(process.env.PRIV_RE).test(msg)?"commit-msg-private":"commit");return}
-  console.log("file:"+(t.file_path||(j.tool_response&&j.tool_response.filePath)||""))})'
-}
-# Personal absolute paths (Windows/macOS/Linux user folders). Deliberately strict: a generic example
-# path in docs is blocked too — write those relative or as $CLAUDE_PROJECT_DIR instead.
-export PRIV_RE='[A-Za-z]:[\\/]+Users[\\/]|/Users/[^/\s]+/|/home/[^/\s]+/'
+read_input() { node "$dir/.claude/hooks/parse-input.js"; }
 export PROJ_DIR="$dir"
 what=$(read_input) || { echo "check-data hook: node failed — calendar data was NOT checked" >&2; exit 2; }
 
@@ -44,9 +27,9 @@ run_validator() {
 # Personal absolute paths (Windows/macOS/Linux user folders) must never enter this public repo.
 privacy_scan() {
   local hits
-  hits=$(cd "$dir" && git diff --cached -U0 --no-color -- . ':(exclude).claude/hooks/check-data.sh' \
+  hits=$(cd "$dir" && git diff --cached -U0 --no-color -- . ':(exclude).claude/hooks/check-data.sh' ':(exclude).claude/hooks/parse-input.js' \
     | grep -E '^\+' | grep -v '^+++' \
-    | grep -nE '[A-Za-z]:[\\/]+Users[\\/]|/Users/[^/[:space:]]+/|/home/[^/[:space:]]+/' )   # same as PRIV_RE
+    | grep -nE '[A-Za-z]:[\\/]+Users[\\/]|/Users/[^/[:space:]]+/|/home/[^/[:space:]]+/' )   # same as parse-input.js PRIV_RE
   if [ -n "$hits" ]; then
     printf 'Privacy: the staged change adds a personal absolute path — use a relative path or $CLAUDE_PROJECT_DIR:\n%s\n' "$hits" >&2
     return 1

@@ -6,7 +6,8 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const R = require('../rules');
-const { parseThaidhamma, parseTapoda } = require('../sync-courses');
+const { parseThaidhamma, parseTapoda, matchPdfEntry } = require('../sync-courses');
+const { classify, stripOwnDir } = require('../../.claude/hooks/parse-input');
 const { toIso } = require('../sync-bot-holidays');
 
 const fx = f => fs.readFileSync(path.join(__dirname, 'fixtures', f), 'utf8');
@@ -54,6 +55,38 @@ test('tapoda parser: BE → CE, Dec → Jan, foreign host skipped', () => {
   assert.deepStrictEqual(list.map(e => [e.start, e.end, e.url.slice(-9)]), [
     ['2026-12-17', '2026-12-20', 'DTD260024'], ['2026-12-23', '2027-01-03', 'DTD260025']]);
   assert.strictEqual(skipped.length, 1);
+});
+
+test('PDF entry (no url) matches a site row, also when the site says ยกเลิก', () => {
+  const ev = [
+    { start: '2026-12-02', end: '2026-12-13', location: 'ศูนย์ธรรมปุเนติ (อุดรธานี)', course: 'หลักสูตรวิปัสสนา (10วัน)', url: '' },
+    { start: '2026-12-02', end: '2026-12-05', location: 'ศูนย์ธรรมปุเนติ (อุดรธานี)', course: 'หลักสูตร 3 วัน', url: '' },
+  ];
+  const site = (course, end) => ({ start: '2026-12-02', end, location: 'ศูนย์ธรรมปุเนติ (อุดรธานี)', course });
+  assert.strictEqual(matchPdfEntry(ev, site('DPT260025 หลักสูตรวิปัสสนา (10วัน)', '2026-12-13')), 0);
+  assert.strictEqual(matchPdfEntry(ev, site('DPT260025 ยกเลิก (Cancelled)', '2026-12-13')), 0);
+  assert.strictEqual(matchPdfEntry(ev, site('DPT260026 ยกเลิก (Cancelled)', '2026-12-05')), 1);
+  assert.strictEqual(matchPdfEntry(ev, site('DPT260027 ยกเลิก (Cancelled)', '2026-12-20')), -1);
+});
+
+test('commit hook: personal paths in the command/message are caught, own checkout only where it selects the folder', () => {
+  // Fake paths are assembled at runtime so this file itself never holds one.
+  const own = '/ho' + 'me/someone/cal';
+  const G = 'git co' + 'mmit';
+  const bash = command => classify({ tool_name: 'Bash', tool_input: { command } }, own);
+  assert.strictEqual(bash('ls ' + own + '/x'), 'other');
+  assert.strictEqual(bash('cd ' + own + ' && ' + G + ' -m ok'), 'commit');
+  assert.strictEqual(bash('git -C ' + own + ' commit -m ok'), 'commit');
+  assert.strictEqual(bash('cd ' + own + ' && ' + G + ' -m "fix ' + own + '/tools/a.js"'), 'commit-msg-private');
+  assert.strictEqual(bash(G + ' -m "see C:\\Us' + 'ers\\Someone\\x"'), 'commit-msg-private');
+  assert.strictEqual(bash(G + ' -m "see /Us' + 'ers/someone/x"'), 'commit-msg-private');
+  assert.strictEqual(bash('cd ' + own + '2 && ' + G + ' -m ok'), 'commit-msg-private');
+  assert.strictEqual(stripOwnDir('cd "' + own + '" && x', own).trim(), 'x');
+  const msg = path.join(require('os').tmpdir(), 'hook-msg-test.txt');
+  fs.writeFileSync(msg, 'notes in /Us' + 'ers/someone/x\n');
+  try { assert.strictEqual(classify({ tool_name: 'Bash', tool_input: { command: G + ' -F ' + msg } }, ''), 'commit-msg-private'); }
+  finally { fs.unlinkSync(msg); }
+  assert.strictEqual(classify({ tool_name: 'Edit', tool_input: { file_path: 'index.html' } }, own), 'file:index.html');
 });
 
 test('BOT date reader', () => {

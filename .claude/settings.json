@@ -19,7 +19,6 @@
         "hooks": [
           {
             "type": "command",
-            "if": "Bash(git commit*)",
             "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/check-data.sh",
             "timeout": 60,
             "statusMessage": "Checking data and privacy before commit..."

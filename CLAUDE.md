@@ -13,7 +13,7 @@ tools/                 — dev-only Node tools (not served): shared rules, valid
                          PDF importer, tests (node --test tools/test/*.test.js)
 .claude/skills/        — update-data skill: refresh data from the official sources
 .claude/agents/        — change-checker agent: reviews every change before commit/merge
-.claude/hooks/         — check-data.sh, run by .claude/settings.json hooks
+.claude/hooks/         — check-data.sh + parse-input.js, run by .claude/settings.json hooks
 UPDATE_LOG.md          — log of each data update: sources reached/failed, what changed, what's open
 README.md
 ```
@@ -107,10 +107,11 @@ refuses to merge on any warning unless `--force`.
 **Validating data.** Run `node tools/check-data.js` after any data change: it checks dates, the
 day-count checksum, registration-link shape, `cancelled_on`, duplicates, one-off categories,
 holiday coverage, weekend holidays lacking a ชดเชย day, and bridges. Exit code 1 on errors. Tests:
-`node --test tools/test/*.test.js`. The hook script `.claude/hooks/check-data.sh` (wired in
-`.claude/settings.json`) runs the validator after every Edit/Write of a data file or `index.html`,
+`node --test tools/test/*.test.js`. The hook script `.claude/hooks/check-data.sh` (with
+`parse-input.js`; wired in `.claude/settings.json`, it filters git commits itself) runs the validator after every Edit/Write of a data file or `index.html`,
 and before every `git commit` also runs a **privacy scan** of the staged lines and of the commit
-command/message (this checkout's own folder excepted): a personal
+command/message, `-F` message files included (the checkout's own folder is allowed only as the
+`cd <dir> &&` / `git -C <dir>` that selects it): a personal
 home-folder path blocks the commit (as does a failing check).
 
 **Syncing from the sources.** The websites are the source of truth for courses — the yearly PDF is

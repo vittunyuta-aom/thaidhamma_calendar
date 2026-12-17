@@ -93,6 +93,15 @@ function parseTapoda(html) {
   return { list, skipped };
 }
 
+// A PDF-imported entry (no url) for the same course as site row s, or -1. Normally start + venue +
+// category; a site row that says "<code> ยกเลิก (Cancelled)" has no usable category, so then
+// start + end + venue must match instead.
+function matchPdfEntry(events, s) {
+  const cancelled = R.CANCELLED_RE.test(s.course);
+  return events.findIndex(e => !e.url && e.start === s.start && e.location === s.location &&
+    (cancelled ? e.end === s.end : R.courseCategory(e.course) === R.courseCategory(s.course)));
+}
+
 const show = e => `${e.start} → ${e.end}  ${e.location}  ${e.course}`;
 
 function main() {
@@ -133,8 +142,7 @@ function main() {
       const siteCancelled = R.CANCELLED_RE.test(s.course);
       let i = byUrl.get(s.url);
       if (i === undefined) {
-        // A PDF-imported entry (no url) for the same course? match by start + venue + category.
-        i = events.findIndex(e => !e.url && e.start === s.start && e.location === s.location && R.courseCategory(e.course) === R.courseCategory(s.course));
+        i = matchPdfEntry(events, s);
         if (i >= 0) {
           filled.push({ i, s });
           if (siteCancelled && !events[i].cancelled_on) cancelled.push({ i, why: 'site says ยกเลิก' });
@@ -195,7 +203,7 @@ function main() {
   console.log(`\nWrote ${EVENTS}. Now run: node tools/check-data.js`);
 }
 
-module.exports = { parseThaidhamma, parseTapoda };
+module.exports = { parseThaidhamma, parseTapoda, matchPdfEntry };
 if (require.main === module) {
   try { main(); } catch (e) { console.error(e); process.exit(1); }
 }
