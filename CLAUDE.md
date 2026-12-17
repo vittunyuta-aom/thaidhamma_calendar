@@ -9,17 +9,21 @@ index.html             — app shell: inline CSS + vanilla JS (no embedded data)
 dhamma_events.json     — retreat/course schedule (loaded via fetch)
 holidays_bot.json      — bank (BOT) holidays, date-keyed map (loaded via fetch)
 holidays_general.json  — general public holidays, date-keyed map (loaded via fetch)
-tools/                 — dev-only Node tools (not served): shared rules, validator, course + BOT holiday sync,
-                         PDF importer, tests (node --test tools/test/*.test.js)
+tools/                 — dev-only Node tools (excluded from Pages by _config.yml): shared rules, validator,
+                         CSP hash, course + BOT holiday sync, PDF importer, tests (node --test tools/test/*.test.js)
 .claude/skills/        — update-data skill: refresh data from the official sources
 .claude/agents/        — change-checker agent: reviews every change before commit/merge
 .claude/hooks/         — check-data.sh + parse-input.js, run by .claude/settings.json hooks
+.githooks/             — real git hooks (pre-commit, commit-msg) + privacy-scan.js; enable per clone with
+                         git config core.hooksPath .githooks
+_config.yml            — GitHub Pages: publish only the site (tools/ and notes are excluded)
 UPDATE_LOG.md          — log of each data update: sources reached/failed, what changed, what's open
 README.md
 ```
 
-**No build step.** Open `index.html` directly in a browser, or serve with any static HTTP server.
-`tools/` is developer tooling only — nothing there runs on the site.
+**No build step.** Serve the folder with any static HTTP server (opening `index.html` from disk fails:
+`fetch` is blocked on `file://`). `tools/` is developer tooling only — nothing there runs on the site,
+and `_config.yml` keeps it off GitHub Pages.
 
 ## Architecture
 
@@ -37,18 +41,23 @@ README.md
   from the `DATA_UPDATED` constant (the date data last changed — not code changes).
 - **Filtering** — four multi-select dropdowns driven by the `FILTERS` registry (venue, course,
   duration, start-month) plus a `showBridges` toggle. Course groups by **category**
-  (`courseCategory()` strips the `DSN260008 ` code → ~11 categories); duration buckets by the stated
+  (`courseCategory()` strips the `DSN260008 ` code and applies `CATEGORY_ALIAS` → ~16 categories); duration buckets by the stated
   "X วัน" (`courseDuration()`, else `อื่นๆ`); month by `start` YYYY-MM. The day popover still shows
   the full course string (with code). To add a filter, add one entry to `FILTERS` + its dropdown markup.
 - **Popover** — interactive `#tooltip`, built on demand by `buildTip(date)` with DOM APIs (text is
   never inserted as HTML; day cells carry only `data-date`). Mouse hover opens it on desktop; on
-  touch screens a tap opens it as a bottom sheet; keyboard: Tab to a day, Enter/Space, Esc closes.
+  touch screens a tap opens it as a bottom sheet. Keyboard: the calendar is one Tab stop (roving
+  tabindex, `setRoving()`), arrow keys move by day/week, Enter/Space opens, Esc or tabbing out closes.
   Each open course row is an `<a href>` to its registration page — `safeUrl()` renders only the two
   official link shapes (same as `tools/rules.js`). Cancelled courses (`cancelled_on`, or legacy
   "ยกเลิก (Cancelled)" text) are listed struck through without a link and never count as dots,
   colours, the course count or filter options.
-- **Security** — a CSP `<meta>` allows only the page's own origin (plus its inline script/style);
-  no third-party scripts, fonts or images.
+- **Security** — a CSP `<meta>` allows only the page's own origin; the inline script is allowed by its
+  **sha256 hash** (no `'unsafe-inline'` for scripts, no `onclick=` attributes — controls are wired in
+  `bindControls()`). **After any edit inside `<script>` (BRIDGES and `DATA_UPDATED` included) run
+  `node tools/csp.js --write`**, or the browser blocks the whole script; `check-data.js` reports a
+  stale hash. No third-party scripts, fonts or images.
+- **Range cap** — at most 36 months are rendered, so a mistyped year cannot draw hundreds of months.
 - **Local run** — must be served over HTTP (fetch is blocked on `file://`)
 
 ## Data Editing
@@ -71,8 +80,9 @@ README.md
   a `"YYYY-MM-DD": { "th": ..., "en": ... }` map. Put a date in both files if it's both a bank and
   public holiday.
 - **Bridge days** — still the `BRIDGES` object in `index.html` (`"YYYY-MM-DD"` → Thai string).
-  2027 uses the rule: a working weekday that joins two days-off runs into 4+ days, one being a
-  holiday — re-derive when that year's holidays change.
+  Rule (enforced by `check-data.js`): the leave day plus the days off touching it make 4+ days in a
+  row, at least one a holiday, and the label's "หยุดยาว D – D" names exactly that run. 2027 lists
+  every weekday joining two days-off runs — re-derive when that year's holidays change.
 - **Last-updated date** — after any data change (courses, holidays, bridges), set `DATA_UPDATED`
   in `index.html` to today's date (`"YYYY-MM-DD"`). The header shows it as "อัปเดตข้อมูล …".
 
@@ -106,13 +116,18 @@ refuses to merge on any warning unless `--force`.
 
 **Validating data.** Run `node tools/check-data.js` after any data change: it checks dates, the
 day-count checksum, registration-link shape, `cancelled_on`, duplicates, one-off categories,
-holiday coverage, weekend holidays lacking a ชดเชย day, and bridges. Exit code 1 on errors. Tests:
+holiday coverage, weekend holidays lacking a ชดเชย day, bridges (rule + label), venues with very
+few rows (misspelling?), venues vs palette colours, years outside 2020…this year+3, and the CSP
+script hash. Exit code 1 on errors. Tests:
 `node --test tools/test/*.test.js`. The hook script `.claude/hooks/check-data.sh` (with
 `parse-input.js`; wired in `.claude/settings.json`, it filters git commits itself) runs the validator after every Edit/Write of a data file or `index.html`,
-and before every `git commit` also runs a **privacy scan** of the staged lines and of the commit
-command/message, `-F` message files included (the checkout's own folder is allowed only as the
-`cd <dir> &&` / `git -C <dir>` that selects it): a personal
-home-folder path blocks the commit (as does a failing check).
+and before every `git commit` also runs a **privacy scan** (`.githooks/privacy-scan.js --worktree`:
+every change against HEAD plus untracked files — so `git add X && git commit` and `commit -a` are
+covered — and the commit command/message, `-F` files included; the checkout's own folder is allowed
+only as the `cd <dir> &&` / `git -C <dir>` that selects it). A personal home-folder path blocks the
+commit, as does a failing check. The same scan runs as real git hooks from `.githooks/`
+(`pre-commit`, `commit-msg`) for commits made outside Claude — enable once per clone with
+`git config core.hooksPath .githooks`.
 
 **Syncing from the sources.** The websites are the source of truth for courses — the yearly PDF is
 optional. `node tools/sync-courses.js` diffs thaidhamma.net + Dhammatapoda against the JSON
@@ -153,4 +168,4 @@ recurring annoyance, add that option (revalidates via ETag) or a `?v=<version>` 
 - The data files must be served over HTTP (GitHub Pages, or a local static server) — `fetch` fails on `file://`
 - Buddhist calendar year = Gregorian year + 543 (2026 = 2569)
 - Date keys are always `"YYYY-MM-DD"` (Gregorian)
-- Venue colors are auto-assigned from the `palette` array — add to `palette` only if venues outnumber the 9 existing colors
+- Venue colors are auto-assigned from the `palette` array (16 colours) — `check-data.js` warns when venues outnumber them

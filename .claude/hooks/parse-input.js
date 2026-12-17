@@ -9,11 +9,12 @@
 const fs = require('fs');
 const path = require('path');
 
-// Personal absolute paths (Windows/macOS/Linux user folders). Deliberately strict: a generic example
-// path is blocked too — write paths relative to the project root instead.
-const PRIV_RE = /[A-Za-z]:[\\/]+Users[\\/]|\/Users\/[^/\s]+\/|\/home\/[^/\s]+\//;
-// git [options, some with a value such as -C <dir>] commit
-const COMMIT_RE = /(^|[;&|(\s])git\s+(-\S+\s+(?:[^-\s]\S*\s+)?)*commit\b/;
+// Personal absolute paths — one definition, shared with the real git hooks.
+const { PRIV_RE } = require('../../.githooks/privacy-scan');
+// git [options, some with a value such as -C <dir>] commit — also after a quote or a path
+// (`bash -c "git commit"`, `/usr/bin/git commit`). Aliases (`git ci`) are not seen here; the real
+// git hooks in .githooks/ cover those.
+const COMMIT_RE = /(^|[;&|(\s"'/])git\s+(-\S+\s+(?:[^-\s]\S*\s+)?)*commit\b/;
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // The checkout's own folder is allowed ONLY where it selects the folder: a leading `cd <own> &&|;`

@@ -16,7 +16,8 @@ and [Dhammatapoda](https://course.dhammatapoda.org/course) (เขาใหญ�
 - Bridge-day suggestions, with a **toggle to show/hide them**
 - Retreat courses loaded from `dhamma_events.json`, color-coded by venue
 - Filter by venue (สถานที่), course (หลักสูตร), duration (ระยะเวลา) and start month (เดือนเริ่ม)
-- Hover (desktop), tap a day (mobile — opens as a bottom sheet) or Tab + Enter (keyboard) to open a
+- Hover (desktop), tap a day (mobile — opens as a bottom sheet) or keyboard (Tab into the calendar,
+  arrow keys to move, Enter) to open a
   popover of that day's courses — **click a course to jump to its registration page** on
   thaidhamma.net or dhammatapoda.org
 - Cancelled courses (or ones gone from the site) stay listed in the popover, struck through with
@@ -102,6 +103,12 @@ stripped), **ระยะเวลา** (duration: 1/3/10/20/30/45/60 วัน 
 validator, the course and BOT-holiday sync tools and the PDF importer — see [`tools/README.md`](tools/README.md).
 Tests: `node --test tools/test/*.test.js`. Each data refresh is logged in [`UPDATE_LOG.md`](UPDATE_LOG.md).
 
+After editing anything inside `<script>` in `index.html` (bridge days, `DATA_UPDATED` …) run
+`node tools/csp.js --write` — the page's Content-Security-Policy allows the script by its hash.
+
+This repo is public. Enable the git hooks once per clone so a commit can never carry a personal
+folder path: `git config core.hooksPath .githooks`.
+
 ## Running locally
 
 Because the page fetches `dhamma_events.json`, it must be served over HTTP (opening the file
@@ -116,4 +123,4 @@ Then open <http://localhost:8080>.
 ## Deployment
 
 Static site — push to `main` and GitHub Pages serves `index.html` and the JSON files as-is.
-No build step.
+No build step. `_config.yml` keeps `tools/` and the notes off the published site.

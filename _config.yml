@@ -1,0 +1,8 @@
+# GitHub Pages (Jekyll): publish only the site — index.html and the JSON data files.
+# Developer tooling, tests, fixtures and notes stay in the repo but are not served.
+# (Dot-folders such as .claude/ and .githooks/ are never published by Jekyll.)
+exclude:
+  - tools
+  - CLAUDE.md
+  - UPDATE_LOG.md
+  - README.md

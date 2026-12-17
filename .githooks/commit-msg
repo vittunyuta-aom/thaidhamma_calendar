@@ -1,0 +1,3 @@
+#!/bin/sh
+# Real git hook: the commit message must not carry a personal absolute path either.
+node .githooks/privacy-scan.js --message "$1"

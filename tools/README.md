@@ -6,11 +6,12 @@ calendar is still just `index.html` plus the JSON files.
 | tool | role |
 |---|---|
 | `rules.js` | shared rules (course category/duration, day-count checksum, allowed registration-link shapes, cancellation, Thai "today"). `index.html` keeps inline copies — change both together |
-| `check-data.js` | validate all data files (also run by the project hooks); exit 1 on any ERROR |
+| `check-data.js` | validate all data files (also run by the project hooks); exit 1 on any ERROR. `CHECK_DATA_ROOT=<dir>` validates a copy (tests) |
+| `csp.js` | the CSP `<meta>` in `index.html` allows its inline script by sha256 hash: `node tools/csp.js` checks, `--write` updates it — run after editing the script (bridges, `DATA_UPDATED` …) |
 | `sync-courses.js` | diff thaidhamma.net + Dhammatapoda against `dhamma_events.json`; `--apply` writes it. A course that is cancelled on the site, or gone from it, keeps its name and gets `cancelled_on` (today, Thai time); re-listed → cleared. Links are rebuilt from the course id/code and must match `rules.isValidUrl`. A source that yields < 50% of the upcoming courses we hold counts as FAILED, and `--apply` refuses when GONE > max(10, 5%) of a source unless `--force`. The websites are the source of truth — use the PDF importer only when a PDF is at hand |
 | `sync-bot-holidays.js` | diff the BOT holiday page against `holidays_bot.json`; `--apply` makes it match BOT (special one-off days not in the widget are kept). If BOT is unreachable or returns no data it exits 2 — log it in `../UPDATE_LOG.md` and keep the existing file |
 | `import-schedule.js` | the yearly schedule PDF importer below |
-| `test/` | `node --test tools/test/*.test.js` — rules, both site parsers (trimmed page fixtures, incl. hostile links), the BOT date reader, and the validator on the repo data |
+| `test/` | `node --test tools/test/*.test.js` — rules (and that `index.html`'s inline copies match them), both site parsers (trimmed page fixtures, incl. hostile links), PDF-entry matching, the BOT date reader, the CSP hash, the validator on the repo data and on broken copies, the commit hook and `.githooks/privacy-scan.js` |
 
 # Yearly schedule PDF importer
 

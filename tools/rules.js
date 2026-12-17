@@ -8,8 +8,17 @@ const CODE_RE = /^[A-Za-z]{2,6}\d{6}/;
 // A course whose text says it is cancelled (legacy entries; new ones use cancelled_on).
 const CANCELLED_RE = /ยกเลิก|Cancelled/i;
 
+// The same course type written two ways on the sites → one หลักสูตร filter entry. Only exact
+// equivalents belong here; the data keeps the sites' own wording.
+const CATEGORY_ALIAS = {
+  'หลักสูตรสติปัฏฐาน (เฉพาะศิษย์เก่า)': 'หลักสูตรสติปัฏฐาน (เฉพาะศิษย์เก่าที่มีคุณสมบัติครบตามข้อกำหนด*)',
+};
+
 const courseCode = c => (String(c).match(CODE_RE) || [''])[0];
-const courseCategory = c => String(c).replace(new RegExp(CODE_RE.source + '\\s+'), '').trim() || String(c);
+const courseCategory = c => {
+  const cat = String(c).replace(new RegExp(CODE_RE.source + '\\s+'), '').trim() || String(c);
+  return Object.prototype.hasOwnProperty.call(CATEGORY_ALIAS, cat) ? CATEGORY_ALIAS[cat] : cat;
+};
 const courseDuration = c => { const m = String(c).match(/(\d+)\s*วัน/); return m ? +m[1] : null; };
 const isCancelled = e => !!e.cancelled_on || CANCELLED_RE.test(e.course || '');
 
@@ -28,5 +37,5 @@ const thaidhammaUrl = id => `https://www.thaidhamma.net/index.php?option=com_tha
 // Today as YYYY-MM-DD in Thai time (the sites and the owner are in Thailand).
 const todayTH = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
 
-module.exports = { CODE_RE, CANCELLED_RE, courseCode, courseCategory, courseDuration, isCancelled,
+module.exports = { CODE_RE, CANCELLED_RE, CATEGORY_ALIAS, URL_RES, courseCode, courseCategory, courseDuration, isCancelled,
   expectedSpan, isValidUrl, thaidhammaUrl, todayTH };

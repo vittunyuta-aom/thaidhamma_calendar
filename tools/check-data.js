@@ -8,8 +8,10 @@
 const fs = require('fs');
 const path = require('path');
 const R = require('./rules');
+const csp = require('./csp');
 
-const root = path.join(__dirname, '..');
+// CHECK_DATA_ROOT: validate a copy elsewhere (used by the tests).
+const root = process.env.CHECK_DATA_ROOT || path.join(__dirname, '..');
 const read = f => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8'));
 const events = read('dhamma_events.json');
 const bot = read('holidays_bot.json');
@@ -36,13 +38,18 @@ if (!Array.isArray(events) || !events.length) { console.log('ERROR  dhamma_event
 // ---- events -------------------------------------------------------------------------------
 const seen = new Map();
 const catCount = {};
+const thisYear = +today.slice(0, 4);
+// A year far off is a typo (it would also stretch the calendar over hundreds of months).
+const yearOk = s => { const y = +String(s).slice(0, 4); return y >= 2020 && y <= thisYear + 3; };
+const venueCount = {};
 events.forEach((e, i) => {
-  const id = `#${i} ${e.start} ${e.location} ${e.course}`;
   if (!e || typeof e !== 'object') { err(`#${i}: not an object`); return; }
+  const id = `#${i} ${e.start} ${e.location} ${e.course}`;
   for (const f of ['start', 'end', 'location', 'course'])
     if (typeof e[f] !== 'string' || !e[f]) { err(`${id}: missing ${f}`); return; }
   if (!DATE.test(e.start) || !DATE.test(e.end)) { err(`${id}: bad date (must be a real YYYY-MM-DD)`); return; }
   if (e.end < e.start) err(`${id}: end ${e.end} < start (year-boundary trap?)`);
+  if (!yearOk(e.start) || !yearOk(e.end)) err(`${id}: year outside 2020–${thisYear + 3} — typo?`);
   // cancelled_on = the day we first saw the course cancelled or gone; the course keeps its name.
   if (e.cancelled_on !== undefined && (!DATE.test(e.cancelled_on) || e.cancelled_on > today))
     err(`${id}: cancelled_on "${e.cancelled_on}" must be a real YYYY-MM-DD, not in the future`);
@@ -60,15 +67,25 @@ events.forEach((e, i) => {
     if (seen.has(k)) err(`${id}: same url as #${seen.get(k)}`); else seen.set(k, i);
   }
   if (R.CANCELLED_RE.test(e.course)) return;   // legacy "<code> ยกเลิก (Cancelled)" text is not a category
+  if (!R.isCancelled(e)) venueCount[e.location] = (venueCount[e.location] || 0) + 1;
   const cat = category(e.course);
   catCount[cat] = (catCount[cat] || 0) + 1;
 });
 for (const [c, n] of Object.entries(catCount))
   if (n === 1) warn(`course category used only once (new wording? check it is intended): "${c}"`);
+// A venue name with very few rows is usually a new or misspelled venue (it gets its own colour/filter).
+for (const [v, n] of Object.entries(venueCount))
+  if (n <= 2) warn(`venue "${v}" has only ${n} open course(s) — new venue or a spelling variant?`);
+const palette = ((html.match(/const palette\s*=\s*\[([\s\S]*?)\]/) || [])[1] || '').match(/#[0-9a-fA-F]{3,6}/g) || [];
+if (Object.keys(venueCount).length > palette.length)
+  warn(`${Object.keys(venueCount).length} venues but only ${palette.length} palette colours in index.html — colours repeat`);
 
-const starts = events.map(e => e.start).sort();
-const ends = events.map(e => e.end).sort();
-info(`events: ${events.length}, ${starts[0]} → ${ends.at(-1)}, venues: ${new Set(events.map(e => e.location)).size}`);
+// Only rows with usable dates (bad rows were reported above) feed the totals and coverage checks.
+const okEvents = events.filter(e => e && typeof e === 'object' && DATE.test(e.start) && DATE.test(e.end));
+if (!okEvents.length) { console.log(`\n${errors} error(s), ${warnings} warning(s)`); process.exit(1); }
+const starts = okEvents.map(e => e.start).sort();
+const ends = okEvents.map(e => e.end).sort();
+info(`events: ${events.length}, ${starts[0]} → ${ends.at(-1)}, venues: ${new Set(okEvents.map(e => e.location)).size}`);
 
 // ---- holidays -----------------------------------------------------------------------------
 const lastYear = +ends.at(-1).slice(0, 4);
@@ -76,6 +93,7 @@ for (const [name, map] of [['holidays_bot.json', bot], ['holidays_general.json',
   const keys = Object.keys(map);
   keys.forEach(k => {
     if (!DATE.test(k)) err(`${name}: bad key ${k}`);
+    else if (!yearOk(k)) err(`${name} ${k}: year outside 2020–${thisYear + 3} — typo?`);
     if (!map[k] || typeof map[k].th !== 'string' || !map[k].th || typeof map[k].en !== 'string' || !map[k].en)
       err(`${name} ${k}: needs both th and en`);
   });
@@ -99,17 +117,36 @@ const both = Object.keys(bot).filter(k => pub[k]).length;
 info(`holidays: bot ${Object.keys(bot).length}, general ${Object.keys(pub).length}, in both ${both}`);
 
 // ---- bridges + DATA_UPDATED ---------------------------------------------------------------
-const bridges = [...(html.match(/const BRIDGES\s*=\s*\{([\s\S]*?)\n\};/) || [, ''])[1].matchAll(/'(\d{4}-\d{2}-\d{2})'/g)].map(m => m[1]);
+const bridgeMap = Object.fromEntries([...(html.match(/const BRIDGES\s*=\s*\{([\s\S]*?)\n\};/) || [, ''])[1]
+  .matchAll(/'(\d{4}-\d{2}-\d{2})'\s*:\s*'([^']*)'/g)].map(m => [m[1], m[2]]));
+const bridges = Object.keys(bridgeMap);
+// Rule: the leave day + the days off touching it = 4+ days in a row, at least one a holiday, and the
+// label's "หยุดยาว D – D" names that run. Wrong in the future → ERROR; in the past → WARN.
+const offDay = s => dow(s) === 0 || dow(s) === 6 || !!bot[s] || !!pub[s];
 bridges.forEach(b => {
   if (!DATE.test(b)) { err(`BRIDGES ${b}: not a real date`); return; }
-  if (dow(b) === 0 || dow(b) === 6) err(`BRIDGES ${b}: is a weekend`);
-  if (bot[b] || pub[b]) err(`BRIDGES ${b}: is already a holiday`);
+  if (!yearOk(b)) err(`BRIDGES ${b}: year outside 2020–${thisYear + 3} — typo?`);
+  if (dow(b) === 0 || dow(b) === 6) { err(`BRIDGES ${b}: is a weekend`); return; }
+  if (bot[b] || pub[b]) { err(`BRIDGES ${b}: is already a holiday`); return; }
+  let a = b, z = b;
+  while (offDay(addDays(a, -1))) a = addDays(a, -1);
+  while (offDay(addDays(z, 1))) z = addDays(z, 1);
+  let hasHoliday = false;
+  for (let d = a; d <= z; d = addDays(d, 1)) if (bot[d] || pub[d]) hasHoliday = true;
+  const len = days(a, z) + 1;
+  const m = bridgeMap[b].match(/หยุดยาว\s+(\d{1,2})\D+?(\d{1,2})(?!\d)/);
+  const labelOk = m && +m[1] === +a.slice(8) && +m[2] === +z.slice(8);
+  const report = b >= today ? err : warn;
+  if (len < 4 || !hasHoliday) report(`BRIDGES ${b}: taking it off gives ${a} → ${z} (${len} days${hasHoliday ? '' : ', no holiday'}) — not a long weekend`);
+  else if (!labelOk) report(`BRIDGES ${b}: label says "${bridgeMap[b]}" but the run is ${a} → ${z}`);
 });
 const lastBridge = bridges.sort().at(-1);
 const lastHoliday = Object.keys({ ...bot, ...pub }).sort().at(-1);
 info(`bridges: ${bridges.length}, last ${lastBridge}`);
 if (lastBridge && lastHoliday && lastBridge.slice(0, 4) < lastHoliday.slice(0, 4))
   warn(`BRIDGES stop at ${lastBridge} but holidays run to ${lastHoliday} — add bridge days for the later year(s)`);
+
+if (!csp.inspect(html).ok) err('index.html: CSP script hash is stale (or an inline on…= handler exists) — run: node tools/csp.js --write');
 
 const stamp = (html.match(/const DATA_UPDATED\s*=\s*'(\d{4}-\d{2}-\d{2})'/) || [])[1];
 if (!stamp) err('DATA_UPDATED not found in index.html');

@@ -34,7 +34,8 @@ const get = url => JSON.parse(execFileSync('curl', ['-sSfL', '-m', '60', '-A', '
 // Re-read the component path from the live page in case BOT renames the widget.
 function component(lang) {
   try {
-    const html = execFileSync('curl', ['-sSfL', '-m', '60', `${HOST}/${lang}/financial-institutions-holiday.html`], { encoding: 'utf8', maxBuffer: 16 << 20 });
+    const html = execFileSync('curl', ['-sSfL', '-m', '60', '-A', 'Mozilla/5.0 (calendar data sync)', `${HOST}/${lang}/financial-institutions-holiday.html`],
+      { encoding: 'utf8', maxBuffer: 16 << 20, stdio: ['ignore', 'pipe', 'pipe'] });
     const m = html.match(/<bot-holiday[^>]*url="([^"]+)\.model"/);
     if (m && COMP_RE.test(m[1]) && !m[1].includes('..')) return m[1];
   } catch (_) { /* fall back to the known path */ }
@@ -78,7 +79,13 @@ function fetchYears(lang) {
 function main() {
   const args = process.argv.slice(2);
   const APPLY = args.includes('--apply');
-  const ONLY = (() => { const i = args.indexOf('--year'); return i >= 0 ? args[i + 1] : null; })();
+  // --year takes a BE (2570) or CE (2027) year; BOT lists BE years.
+  const ONLY = (() => {
+    const i = args.indexOf('--year'); if (i < 0) return null;
+    const y = +args[i + 1];
+    if (!Number.isInteger(y)) { console.log('--year needs a year, e.g. 2570 or 2027'); process.exit(2); }
+    return String(y > 2400 ? y : y + 543);
+  })();
 
   let th;
   try { th = fetchYears('th'); } catch (e) {
@@ -97,7 +104,13 @@ function main() {
 
   const data = JSON.parse(fs.readFileSync(FILE, 'utf8'));
   let changes = 0;
-  for (const beYear of th.years.filter(y => !ONLY || String(y) === ONLY)) {
+  const years = th.years.filter(y => !ONLY || String(y) === ONLY);
+  if (ONLY && !years.length) {
+    console.log(`BOT does not list ${ONLY} (it lists: ${th.years.join(', ') || 'nothing'}) — nothing compared.`);
+    process.exit(2);
+  }
+  const noEnglish = [];
+  for (const beYear of years) {
     const ce = +beYear > 2400 ? +beYear - 543 : +beYear;
     const rows = get(`${HOST}${th.comp}.model.${beYear}.json`).holidayCalendarLists || [];
     if (!rows.length) { console.log(`${beYear}: BOT lists no holidays — skipped`); continue; }
@@ -116,7 +129,7 @@ function main() {
     const ours = Object.keys(data).filter(k => k.startsWith(ce + '-'));
     console.log(`\n${beYear} (${ce}): BOT ${Object.keys(bot).length} days, ours ${ours.length}`);
     for (const k of Object.keys(bot).sort()) {
-      if (!data[k]) { changes++; console.log(`  + ${k} ${bot[k]}`); if (APPLY) data[k] = { th: bot[k], en: enNames[k] || bot[k] }; }
+      if (!data[k]) { changes++; console.log(`  + ${k} ${bot[k]}`); if (!enNames[k]) noEnglish.push(k); if (APPLY) data[k] = { th: bot[k], en: enNames[k] || bot[k] }; }
       else if (data[k].th !== bot[k]) { changes++; console.log(`  ~ ${k} "${data[k].th}" → "${bot[k]}"`); if (APPLY) data[k] = { th: bot[k], en: enNames[k] || data[k].en }; }
     }
     for (const k of ours) if (!bot[k]) {
@@ -127,6 +140,7 @@ function main() {
     }
   }
   console.log(`\n${changes} difference(s).`);
+  if (noEnglish.length) console.log(`No English name from BOT for ${noEnglish.join(', ')} — "en" ${APPLY ? 'was set' : 'would be set'} to the Thai name; translate it by hand.`);
   if (APPLY && changes) {
     const sorted = Object.fromEntries(Object.keys(data).sort().map(k => [k, data[k]]));
     const raw = fs.readFileSync(FILE, 'utf8');

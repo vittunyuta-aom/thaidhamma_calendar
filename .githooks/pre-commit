@@ -1,0 +1,5 @@
+#!/bin/sh
+# Real git hook (enable once per clone: git config core.hooksPath .githooks).
+# Blocks a commit that adds a personal absolute path, or data that fails the validator.
+node .githooks/privacy-scan.js --staged || exit 1
+node tools/check-data.js > /dev/null || { node tools/check-data.js | grep -E '^ERROR|error\(s\)'; exit 1; }

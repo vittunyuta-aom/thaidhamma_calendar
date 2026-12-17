@@ -13,13 +13,16 @@ If none of the above are installed, use this dependency-free PowerShell static s
 background from the project directory):
 
 ```powershell
-$root = (Get-Location).Path   # run from the project root
+$root = [IO.Path]::GetFullPath((Get-Location).Path).TrimEnd('\','/')   # run from the project root
 $l = [System.Net.HttpListener]::new(); $l.Prefixes.Add('http://localhost:8080/'); $l.Start()
 while ($l.IsListening) {
   $ctx = $l.GetContext()
   $rel = [Uri]::UnescapeDataString($ctx.Request.Url.AbsolutePath.TrimStart('/')); if (-not $rel) { $rel = 'index.html' }
-  $path = Join-Path $root $rel
-  if (Test-Path $path -PathType Leaf) {
+  $path = [IO.Path]::GetFullPath((Join-Path $root $rel))
+  # Serve only files inside the project, and no dot-folders/files (.git, .claude …).
+  $inside = $path.StartsWith($root + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)
+  if (-not $inside -or $rel -match '(^|[\\/])\.') { $ctx.Response.StatusCode = 403 }
+  elseif (Test-Path $path -PathType Leaf) {
     $ext = [IO.Path]::GetExtension($path)
     $ctx.Response.ContentType = @{ '.html'='text/html; charset=utf-8'; '.json'='application/json; charset=utf-8'; '.js'='text/javascript'; '.css'='text/css' }[$ext]
     $bytes = [IO.File]::ReadAllBytes($path); $ctx.Response.OutputStream.Write($bytes,0,$bytes.Length)

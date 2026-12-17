@@ -101,6 +101,10 @@ holiday) into 4+ days, at least one day a holiday. Derive from the merged holida
 2027 — see the comment in `BRIDGES`); format
 `'YYYY-MM-DD': 'ลา 1 วัน หยุดยาว <ช่วงวันที่> (<ชื่อวันหยุด>)'`, in date order. Show the owner the
 proposed list before writing it. Remove a bridge that a new holiday has made a real holiday.
+`check-data.js` checks every bridge against that rule and its label.
+
+`BRIDGES` and `DATA_UPDATED` live inside the page's script: after changing them run
+`node tools/csp.js --write` (the CSP allows the script by hash — a stale hash blanks the page).
 
 ## 5. Log, check, stamp, hand over
 

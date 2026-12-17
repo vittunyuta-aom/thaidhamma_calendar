@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Claude Code hook (see .claude/settings.json):
 #   PostToolUse Edit|Write  → validate the data when a data file or index.html was edited
-#   PreToolUse  Bash        → before `git commit`: validate the data AND scan the staged diff for
-#                             personal absolute paths (user folders) — this repo is public.
+#   PreToolUse  Bash        → before `git commit`: validate the data AND scan the changes (and the
+#                             commit command/message) for personal absolute paths — this repo is public.
+# The same privacy scan also runs as a real git hook (.githooks/), for commits made outside Claude.
 # Exit 2 = blocking: Claude sees stderr and, for PreToolUse, the commit does not run.
 # parse-input.js reads the hook JSON (node is already required by the tools; no jq needed)
 # and also scans a commit's command/message for personal paths.
@@ -24,17 +25,10 @@ run_validator() {
   fi
 }
 
-# Personal absolute paths (Windows/macOS/Linux user folders) must never enter this public repo.
-privacy_scan() {
-  local hits
-  hits=$(cd "$dir" && git diff --cached -U0 --no-color -- . ':(exclude).claude/hooks/check-data.sh' ':(exclude).claude/hooks/parse-input.js' \
-    | grep -E '^\+' | grep -v '^+++' \
-    | grep -nE '[A-Za-z]:[\\/]+Users[\\/]|/Users/[^/[:space:]]+/|/home/[^/[:space:]]+/' )   # same as parse-input.js PRIV_RE
-  if [ -n "$hits" ]; then
-    printf 'Privacy: the staged change adds a personal absolute path — use a relative path or $CLAUDE_PROJECT_DIR:\n%s\n' "$hits" >&2
-    return 1
-  fi
-}
+# Personal absolute paths (user folders) must never enter this public repo. The hook runs BEFORE the
+# whole Bash command, so `git add X && git commit` / `git commit -a` have not staged anything yet:
+# scan every change against HEAD plus untracked files, not just the index.
+privacy_scan() { (cd "$dir" && node .githooks/privacy-scan.js --worktree); }
 
 case "$what" in
   commit-msg-private)
