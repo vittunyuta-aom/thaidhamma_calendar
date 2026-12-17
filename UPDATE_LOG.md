@@ -41,6 +41,10 @@
 - กัน path ส่วนตัวหลุดเข้า repo: hook ของ Claude + git hook จริง (`git config core.hooksPath .githooks`)
 - validator ตรวจกฎวันหยุดยาว/ชื่อสถานที่/ปีผิด/CSP เพิ่ม และมีเทสต์ (`node --test tools/test/*.test.js`)
 - `_config.yml`: ไม่ publish `tools/` และไฟล์บันทึกขึ้น GitHub Pages
+- **เขียน git history ใหม่ (เจ้าของอนุมัติ)**: ลบ path ส่วนตัวที่เคยอยู่ใน `.claude/commands/preview.md`
+  ใน 2 commit เก่าบน `main` (แทนด้วย `<project-root>`) แล้ว force push ทั้ง `main` และ branch นี้ —
+  เนื้อหาไฟล์อื่นและข้อความ commit ไม่เปลี่ยน แต่ commit ID เปลี่ยนทั้งหมด: clone เก่าต้อง clone ใหม่
+  (หรือ `git fetch` แล้ว `git reset --hard origin/<branch>`) ห้าม push จาก clone เก่า ไม่งั้น path กลับมา
 
 **ค้าง**
 - เทียบวันหยุดธนาคารปี 2570 กับรายการของ BOT เมื่อเว็บ BOT กลับมาใช้ได้
@@ -49,3 +53,5 @@
 - 2026-03-02 (จ.) เข้าเกณฑ์วันหยุดยาวเดียวกัน (28 ก.พ. – 3 มี.ค. มาฆบูชา) แต่ไม่มีในรายการปี 2026 — ผ่านไปแล้ว ไม่ได้แก้
 - คอร์สยกเลิกเก่า DDN260013, DDN260014 ไม่ทราบชื่อเดิม (ผ่านไปแล้ว) — คงข้อความ "ยกเลิก (Cancelled)" ไว้
 - วันหยุดปี 2028 — ยังไม่ประกาศ (มีคอร์สที่จบใน ม.ค. 2028)
+- GitHub ยังเปิด commit เก่า (ก่อนเขียน history ใหม่) ได้ถ้ารู้ commit ID — ให้ลบถาวรต้องขอ GitHub Support
+  ให้ purge cached views/unreachable objects ของ repo นี้
