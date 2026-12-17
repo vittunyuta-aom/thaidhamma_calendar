@@ -10,7 +10,7 @@ const fs = require('fs');
 const path = require('path');
 
 // Personal absolute paths — one definition, shared with the real git hooks.
-const { PRIV_RE } = require('../../.githooks/privacy-scan');
+const { hasPersonal } = require('../../.githooks/privacy-scan');
 // git [options, some with a value such as -C <dir>] commit — also after a quote or a path
 // (`bash -c "git commit"`, `/usr/bin/git commit`). Aliases (`git ci`) are not seen here; the real
 // git hooks in .githooks/ cover those.
@@ -43,12 +43,12 @@ function classify(j, own) {
     const c = t.command || '';
     if (!COMMIT_RE.test(c)) return 'other';
     const text = stripOwnDir(c, own) + '\n' + messageFiles(c, own || process.cwd());
-    return PRIV_RE.test(text) ? 'commit-msg-private' : 'commit';
+    return hasPersonal(text) ? 'commit-msg-private' : 'commit';
   }
   return 'file:' + (t.file_path || (j.tool_response && j.tool_response.filePath) || '');
 }
 
-module.exports = { classify, stripOwnDir, PRIV_RE };
+module.exports = { classify, stripOwnDir };
 if (require.main === module) {
   let s = '';
   process.stdin.on('data', d => s += d).on('end', () => {

@@ -1,0 +1,3 @@
+# Keep text files LF everywhere (also on Windows checkouts): the CSP hash of the inline script and
+# the JSON writers assume LF.
+* text=auto eol=lf

@@ -2,4 +2,9 @@
 # Real git hook (enable once per clone: git config core.hooksPath .githooks).
 # Blocks a commit that adds a personal absolute path, or data that fails the validator.
 node .githooks/privacy-scan.js --staged || exit 1
-node tools/check-data.js > /dev/null || { node tools/check-data.js | grep -E '^ERROR|error\(s\)'; exit 1; }
+# Validate what is being committed (the index), not the working tree: a partial `git add` must not
+# pass on files that are not part of the commit.
+tmp=$(mktemp -d) || exit 1
+trap 'rm -rf "$tmp"' EXIT
+git checkout-index -a --prefix="$tmp/" || exit 1
+CHECK_DATA_ROOT="$tmp" node tools/check-data.js > "$tmp/.out" 2>&1 || { grep -E '^ERROR|error\(s\)' "$tmp/.out" || tail -n 15 "$tmp/.out"; exit 1; }

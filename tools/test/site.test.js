@@ -51,6 +51,10 @@ test('CSP: script allowed by hash only, no inline handlers', () => {
   assert.ok(!/'unsafe-inline'/.test(r.scriptSrc));
   // A changed script makes the hash stale.
   assert.ok(!csp.inspect(HTML.replace('</script>', '//x\n</script>')).ok);
+  // A Windows checkout (CRLF) hashes the same as the browser does (LF), and --write keeps that hash.
+  const crlf = HTML.replace(/\n/g, '\r\n');
+  assert.ok(csp.inspect(crlf).ok, 'CRLF copy must still pass');
+  assert.deepStrictEqual(csp.inspect(csp.write(crlf)).want, r.want);
   // An inline handler is refused even with a fresh hash.
   assert.ok(!csp.inspect(csp.write(HTML.replace('id="printBtn"', 'id="printBtn" onclick="x()"'))).ok);
 });
@@ -123,5 +127,17 @@ test('privacy scan: staged, unstaged, untracked and message', () => {
     fs.rmSync(path.join(dir, 'new.txt'));
     const msg = path.join(dir, 'MSG'); fs.writeFileSync(msg, 'fix ' + fake + '/a\n');
     assert.strictEqual(run('--message', msg).status, 1);
+    // Personal email blocked (and masked); placeholder and no-reply trailers allowed.
+    const person = 'some.one' + '@' + 'gmail.com';
+    fs.writeFileSync(msg, 'thanks ' + person + '\n');
+    const e = run('--message', msg);
+    assert.strictEqual(e.status, 1);
+    assert.doesNotMatch(e.stderr, /some\.one/);
+    fs.writeFileSync(msg, 'Co-Authored-By: X <noreply' + '@anthropic.com>\nmail me@example.com or a@b.invalid\n');
+    assert.strictEqual(run('--message', msg).status, 0);
+    // No file is exempt as a whole: a path added to the scanner itself is still caught.
+    fs.mkdirSync(path.join(dir, '.githooks'));
+    fs.writeFileSync(path.join(dir, '.githooks', 'privacy-scan.js'), '// see ' + fake + '/x\n');
+    assert.strictEqual(run('--worktree').status, 1);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Blocks personal data from entering this PUBLIC repo: a machine-specific absolute path that holds a
-// user name (Windows / macOS user folder, Linux home folder). Used by:
+// user name (Windows / macOS user folder, Linux home folder), or an email address that is not a known
+// placeholder / no-reply address. Used by:
 //   .githooks/pre-commit   → --staged          (real git hook: any client, any machine)
 //   .githooks/commit-msg   → --message <file>
 //   .claude/hooks/check-data.sh → --worktree   (before Claude runs `git commit`: tracked changes vs
@@ -14,11 +15,17 @@ const { execFileSync } = require('child_process');
 
 // Deliberately strict: a generic example path is blocked too — write paths relative to the repo.
 const PRIV_RE = /[A-Za-z]:[\\/]+Users[\\/]|\/Users\/[^/\s]+\/|\/home\/[^/\s]+\//;
-// Files that must contain the pattern itself.
-const SELF = new Set(['.githooks/privacy-scan.js', '.claude/hooks/parse-input.js', '.claude/hooks/check-data.sh']);
+const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
+// Addresses that are never personal: documentation/test domains and no-reply attribution trailers.
+const EMAIL_OK = e => /@(example\.(com|org|net)|[A-Za-z0-9.-]*\.invalid|users\.noreply\.github\.com)$/i.test(e) ||
+  /^noreply@anthropic\.com$/i.test(e);
+const hasPersonal = text => PRIV_RE.test(text) || (text.match(EMAIL_RE) || []).some(e => !EMAIL_OK(e));
+// Only the lines that define the patterns themselves are exempt — not whole files.
+const isPatternLine = (file, text) => file === '.githooks/privacy-scan.js' && /^\s*const (PRIV_RE|EMAIL_RE) = /.test(text);
 
 const git = (args, cwd) => execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 << 20 });
-const mask = line => line.replace(new RegExp(PRIV_RE.source, 'g'), '<personal path>').slice(0, 120);
+const mask = line => line.replace(new RegExp(PRIV_RE.source, 'g'), '<personal path>')
+  .replace(EMAIL_RE, e => EMAIL_OK(e) ? e : '<email>').slice(0, 120);
 
 // Added lines of a unified diff → [{ file, line, text }]
 function addedLines(diff) {
@@ -35,17 +42,17 @@ function addedLines(diff) {
 }
 
 function scanText(text, file) {
-  return text.split('\n').map((t, i) => ({ file, line: i + 1, text: t })).filter(x => PRIV_RE.test(x.text));
+  return text.split('\n').map((t, i) => ({ file, line: i + 1, text: t }))
+    .filter(x => hasPersonal(x.text) && !isPatternLine(x.file, x.text));
 }
 
 function scan(mode, arg, cwd) {
   if (mode === '--message') return scanText(fs.readFileSync(arg, 'utf8'), 'commit message');
   const diffArgs = mode === '--staged' ? ['diff', '--cached'] : ['diff', 'HEAD'];
   let hits = addedLines(git([...diffArgs, '-U0', '--no-color', '--no-ext-diff'], cwd))
-    .filter(x => x.file && !SELF.has(x.file) && PRIV_RE.test(x.text));
+    .filter(x => x.file && hasPersonal(x.text) && !isPatternLine(x.file, x.text));
   if (mode === '--worktree') {
     for (const f of git(['ls-files', '--others', '--exclude-standard', '-z'], cwd).split('\0').filter(Boolean)) {
-      if (SELF.has(f)) continue;
       const p = path.join(cwd, f);
       try {
         if (fs.statSync(p).size > (4 << 20)) continue;
@@ -58,7 +65,7 @@ function scan(mode, arg, cwd) {
   return hits;
 }
 
-module.exports = { PRIV_RE, scan, addedLines };
+module.exports = { PRIV_RE, hasPersonal, scan, addedLines };
 if (require.main === module) {
   const [mode, arg] = process.argv.slice(2);
   if (!['--staged', '--worktree', '--message'].includes(mode)) {
@@ -68,8 +75,8 @@ if (require.main === module) {
   const cwd = git(['rev-parse', '--show-toplevel'], process.cwd()).trim();
   const hits = scan(mode, arg, cwd);
   if (hits.length) {
-    console.error('Privacy: a personal absolute path (user folder) would enter this public repo —');
-    console.error('use a path relative to the project root instead:');
+    console.error('Privacy: a personal absolute path (user folder) or email address would enter this public');
+    console.error('repo — use a path relative to the project root, and no personal email:');
     hits.slice(0, 20).forEach(h => console.error(`  ${h.file}:${h.line}: ${mask(h.text)}`));
     process.exit(1);
   }

@@ -16,7 +16,9 @@ const HASH_RE = /'sha256-[A-Za-z0-9+/=]+'/g;
 const stripComments = html => html.replace(/<!--[\s\S]*?-->/g, '');
 
 function inspect(html) {
-  const scripts = [...stripComments(html).matchAll(SCRIPT_RE)].map(m => m[1]);
+  // Browsers normalise CRLF/CR to LF before hashing an inline script, so hash the LF form: a Windows
+  // checkout (core.autocrlf) gets the same, correct hash. .gitattributes keeps the repo LF anyway.
+  const scripts = [...stripComments(html.replace(/\r\n?/g, '\n')).matchAll(SCRIPT_RE)].map(m => m[1]);
   const want = scripts.map(s => `'sha256-${crypto.createHash('sha256').update(s, 'utf8').digest('base64')}'`);
   const meta = (html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]*)"/) || [])[1] || '';
   const scriptSrc = (meta.match(/script-src ([^;]*)/) || [])[1] || '';

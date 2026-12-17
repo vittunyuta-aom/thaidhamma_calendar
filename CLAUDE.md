@@ -124,8 +124,9 @@ script hash. Exit code 1 on errors. Tests:
 and before every `git commit` also runs a **privacy scan** (`.githooks/privacy-scan.js --worktree`:
 every change against HEAD plus untracked files — so `git add X && git commit` and `commit -a` are
 covered — and the commit command/message, `-F` files included; the checkout's own folder is allowed
-only as the `cd <dir> &&` / `git -C <dir>` that selects it). A personal home-folder path blocks the
-commit, as does a failing check. The same scan runs as real git hooks from `.githooks/`
+only as the `cd <dir> &&` / `git -C <dir>` that selects it). A personal home-folder path or a personal
+email address (anything but example/.invalid/no-reply addresses) blocks the commit, as does a failing
+check. The `pre-commit` hook validates the staged files (the index), not the working tree. The same scan runs as real git hooks from `.githooks/`
 (`pre-commit`, `commit-msg`) for commits made outside Claude — enable once per clone with
 `git config core.hooksPath .githooks`.
 
@@ -168,4 +169,5 @@ recurring annoyance, add that option (revalidates via ETag) or a `?v=<version>` 
 - The data files must be served over HTTP (GitHub Pages, or a local static server) — `fetch` fails on `file://`
 - Buddhist calendar year = Gregorian year + 543 (2026 = 2569)
 - Date keys are always `"YYYY-MM-DD"` (Gregorian)
+- Text files are LF (`.gitattributes`); `tools/csp.js` hashes the LF form, as browsers do
 - Venue colors are auto-assigned from the `palette` array (16 colours) — `check-data.js` warns when venues outnumber them
